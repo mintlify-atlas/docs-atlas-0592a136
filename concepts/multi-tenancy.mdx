@@ -1,0 +1,182 @@
+---
+title: Multi-Tenancy
+description: Understanding Auditoriapp's multi-tenant architecture and data isolation
+---
+
+## Overview
+
+Auditoriapp is built as a multi-tenant SaaS platform where each community ("comunidad") operates as an independent tenant with complete logical data isolation. This architecture ensures that each community's data remains private and secure while sharing the same application infrastructure.
+
+## Tenant Model
+
+The foundation of multi-tenancy in Auditoriapp is the `Comunidad` model:
+
+```python
+class Comunidad(models.Model):
+    nombre = models.CharField(max_length=255)
+    activa = models.BooleanField(default=True)
+    creada_en = models.DateTimeField(auto_now_add=True)
+    usuario = models.ForeignKey('usuarios.CustomUser', on_delete=models.CASCADE, 
+                                null=True, blank=True, related_name='comunidades')
+```
+
+Key characteristics:
+- **nombre**: Unique identifier for the community
+- **activa**: Enables/disables community access
+- **creada_en**: Timestamp for audit trails
+- **usuario**: Reference to the community administrator
+
+## Data Isolation
+
+### User-Level Isolation
+
+Every user belongs to exactly one community, enforced at the model level:
+
+```python
+class CustomUser(AbstractUser):
+    nombre = models.CharField(max_length=100, blank=True)
+    comunidad = models.ForeignKey('comunidades.Comunidad', 
+                                  on_delete=models.CASCADE, 
+                                  null=True, blank=True)
+    rol = models.CharField(max_length=20, choices=[...])
+```
+
+The `comunidad` foreign key ensures that:
+- Users can only access data from their assigned community
+- Authentication tokens include community context
+- All API requests are scoped to the user's community
+
+### Entity-Level Isolation
+
+All major entities in the system include a `comunidad` foreign key to enforce data segregation:
+
+**Projects:**
+```python
+class Proyecto(models.Model):
+    comunidad = models.ForeignKey('comunidades.Comunidad', on_delete=models.CASCADE)
+    # ... other fields
+```
+
+**Council Members:**
+```python
+class Socio(models.Model):
+    comunidad = models.ForeignKey('comunidades.Comunidad', on_delete=models.CASCADE)
+    consejo = models.ForeignKey('comunidades.Consejo', on_delete=models.SET_NULL, 
+                                null=True, blank=True)
+    # ... other fields
+```
+
+**Councils:**
+```python
+class Consejo(models.Model):
+    comunidad = models.ForeignKey('comunidades.Comunidad', on_delete=models.CASCADE)
+    nombre = models.CharField(max_length=255)
+```
+
+## Query Filtering
+
+All ViewSets automatically filter data by the authenticated user's community:
+
+```python
+class ProyectoViewSet(viewsets.ModelViewSet):
+    serializer_class = ProyectoSerializer
+    permission_classes = [IsAuthenticated]
+    
+    def get_queryset(self):
+        user = self.request.user
+        if hasattr(user, 'comunidad') and user.comunidad:
+            return Proyecto.objects.filter(comunidad=user.comunidad)
+        return Proyecto.objects.none()
+```
+
+This pattern ensures:
+- No cross-tenant data leakage
+- Users without a community see no data
+- Automatic filtering without manual intervention
+
+<Warning>
+  The `get_queryset()` method returns an empty queryset if the user has no community assigned. Always ensure users are properly associated with a community during onboarding.
+</Warning>
+
+## Creating Tenant-Scoped Data
+
+When creating new entities, the community is automatically assigned from the authenticated user:
+
+```python
+def perform_create(self, serializer):
+    if self.request.user.rol == 'Admin Comunidad':
+        serializer.save(comunidad=self.request.user.comunidad)
+    else:
+        serializer.save()
+```
+
+## Authentication Response
+
+The login response includes community context for client-side routing and display:
+
+```json
+{
+  "access": "eyJ0eXAiOiJKV1QiLCJhbGc...",
+  "refresh": "eyJ0eXAiOiJKV1QiLCJhbGc...",
+  "user": {
+    "id": "123",
+    "username": "admin@comunidad1",
+    "nombre": "Juan Pérez",
+    "email": "admin@example.com",
+    "rol": "admin",
+    "comunidad": {
+      "id": "456",
+      "nombre": "Comunidad Las Flores"
+    }
+  }
+}
+```
+
+## Tenant Lifecycle
+
+### Activation and Deactivation
+
+Communities can be toggled using the `activa` boolean field:
+
+```python
+# Deactivate a community
+comunidad = Comunidad.objects.get(id=comunidad_id)
+comunidad.activa = False
+comunidad.save()
+```
+
+<Note>
+  Deactivating a community does not delete data. Users from inactive communities will be denied access at authentication time, but all historical data is preserved.
+</Note>
+
+## Best Practices
+
+<CardGroup cols={2}>
+  <Card title="Always Filter by Community" icon="filter">
+    Never write queries that span multiple communities. Always use `get_queryset()` to enforce tenant boundaries.
+  </Card>
+  
+  <Card title="Validate Community Context" icon="shield-check">
+    Before performing sensitive operations, verify that the user's community matches the entity's community.
+  </Card>
+  
+  <Card title="Test Cross-Tenant Access" icon="vial">
+    Include integration tests that verify users from one community cannot access data from another.
+  </Card>
+  
+  <Card title="Audit Community Changes" icon="clock">
+    Track when users or entities change communities for compliance and debugging.
+  </Card>
+</CardGroup>
+
+## Related Documentation
+
+<CardGroup cols={2}>
+  <Card title="Authentication" href="/concepts/authentication" icon="key">
+    Learn how JWT tokens include community context
+  </Card>
+  
+  <Card title="Roles & Permissions" href="/concepts/roles-permissions" icon="users">
+    Understand how roles work within a community
+  </Card>
+</CardGroup>

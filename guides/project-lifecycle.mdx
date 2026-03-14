@@ -1,0 +1,662 @@
+---
+title: 'Project Lifecycle'
+description: 'End-to-end workflow for projects from creation to closure in Auditoriapp'
+---
+
+This guide covers the complete project lifecycle in Auditoriapp, from initial concept through execution to final closure.
+
+## Overview
+
+Projects in Auditoriapp follow a structured workflow designed to ensure proper governance, financial accountability, and transparency. The lifecycle consists of seven distinct states with controlled transitions.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Borrador: Create project
+    Borrador --> RevisionInterna: Submit
+    RevisionInterna --> RevisionCPA: Send to CPA
+    RevisionInterna --> Borrador: Return to draft
+    RevisionCPA --> Aprobado: CPA approves
+    RevisionCPA --> Observaciones: CPA issues observations
+    Observaciones --> RevisionInterna: Corrections made
+    Aprobado --> Ejecucion: Begin execution
+    Ejecucion --> Cierre: Complete project
+    Cierre --> [*]
+```
+
+## State Definitions
+
+From `proyectos/models.py:3-11`:
+
+```python
+ESTADO_CHOICES = [
+    ('borrador', 'Borrador'),                    # Draft
+    ('revision_interna', 'En Revisión Interna'), # Internal review
+    ('revision_cpa', 'En Revisión CPA'),         # CPA audit
+    ('observaciones', 'Con Observaciones'),      # Has feedback
+    ('aprobado', 'Aprobado'),                    # Approved
+    ('ejecucion', 'En Ejecución'),              # Active
+    ('cierre', 'Cierre'),                        # Closed
+]
+```
+
+| State | Description | Duration (typical) | Can Edit |
+|-------|-------------|-------------------|----------|
+| `borrador` | Initial draft, gathering information | 1-7 days | Yes |
+| `revision_interna` | Community internal review | 2-5 days | Limited |
+| `revision_cpa` | External CPA audit | 7-14 days | No |
+| `observaciones` | Corrections needed | 3-10 days | Yes |
+| `aprobado` | Approved, awaiting start | 0-30 days | No |
+| `ejecucion` | Active execution | 30-365 days | Metadata only |
+| `cierre` | Completed and closed | Permanent | No |
+
+## Phase 1: Project Initiation (Borrador)
+
+Community administrators create and configure the project.
+
+<Steps>
+  <Step title="Create Project Record">
+    Initialize the project with basic information:
+    
+    ```python
+    # From proyectos/models.py:13-24
+    Proyecto:
+      comunidad: [Community reference]
+      periodo: [Active budget period]
+      nombre: "Community Center Roof Repair"
+      descripcion: "Replace deteriorated roof on community center"
+      fecha_inicio: "2024-04-01"
+      fecha_fin: "2024-06-30"
+      presupuesto_total: 1500000.00
+      estado: "borrador"  # Default initial state
+    ```
+  </Step>
+
+  <Step title="Complete Project Form">
+    Add detailed planning information:
+    
+    ```python
+    # From proyectos/models.py:26-36
+    # Ficha de Proyecto (Project Details)
+    objetivos: """Replace 150m² of roofing material, repair structural 
+                  supports, improve drainage system to prevent future damage."""
+    
+    justificacion: """Current roof has water infiltration causing damage to
+                      interior spaces. Essential for maintaining community
+                      center operations and protecting assets."""
+    
+    beneficiarios_estimados: 450  # Community members using center
+    
+    # Gobernanza (Governance)
+    quorum_asamblea: 87  # Assembly attendance count
+    firma_presidente: True
+    fecha_firma_presidente: "2024-03-15 14:30:00"
+    ```
+  </Step>
+
+  <Step title="Upload Required Documents">
+    Attach all supporting documentation:
+    
+    **Required Documents:**
+    - Assembly minutes (acta) showing project approval
+    - Minimum 3 supplier quotes for comparison
+    - Selected provider documentation
+    
+    Documents are managed separately via the document system:
+    ```python
+    # From documentos/models.py:4-13
+    Documento:
+      proyecto: [Project reference]
+      nombre: "Acta Asamblea 2024-03-15"
+      tipo: "acta"
+      archivo: [uploaded file]
+      descripcion: "Assembly approval with 87 attendees"
+    ```
+  </Step>
+
+  <Step title="Validate Completeness">
+    Before submitting, ensure:
+    
+    - [ ] All required fields completed
+    - [ ] Budget within period allocation
+    - [ ] Timeline is realistic
+    - [ ] Assembly quorum meets requirements
+    - [ ] President has signed digitally
+    - [ ] All three document types uploaded
+  </Step>
+</Steps>
+
+<Tip>
+**Best Practice**: Keep projects in `borrador` state until ALL information is complete. Submitting incomplete projects wastes reviewer time and delays approval.
+</Tip>
+
+## Phase 2: Internal Review (Revision Interna)
+
+Community leadership validates the project before external submission.
+
+<Steps>
+  <Step title="Transition to Internal Review">
+    Community admin submits the project:
+    
+    ```python
+    POST /api/proyectos/{id}/cambiar_estado/
+    {
+      "nuevo_estado": "revision_interna",
+      "comentario": "Project complete and ready for internal review"
+    }
+    ```
+    
+    This can be done from `borrador` or `observaciones` states.
+  </Step>
+
+  <Step title="Internal Stakeholder Review">
+    Community leadership (Directorio, Presidente) reviews:
+    
+    - Project aligns with community strategic plan
+    - Budget is appropriate and necessary
+    - Timeline doesn't conflict with other projects
+    - Benefits justify the investment
+    - Documentation is complete and accurate
+  </Step>
+
+  <Step title="Decision Point">
+    Leadership can:
+    
+    **Option 1**: Return to draft for revisions
+    ```python
+    {"nuevo_estado": "borrador", "comentario": "Please add more detail to justification"}
+    ```
+    
+    **Option 2**: Send to CPA for external review
+    ```python
+    # From proyectos/views.py:54-58
+    # Only Presidente or Directorio can do this
+    {"nuevo_estado": "revision_cpa", "comentario": "Approved by board, ready for CPA"}
+    ```
+  </Step>
+</Steps>
+
+<Warning>
+Only users with `rol='presidente'` or `rol='directorio'` can send projects to CPA review. This enforces proper governance (proyectos/views.py:55-56).
+</Warning>
+
+## Phase 3: CPA Review (Revision CPA)
+
+External auditor performs compliance review.
+
+<Steps>
+  <Step title="CPA Assignment">
+    Project appears in the CPA's review queue. CPAs typically review projects in submission order.
+  </Step>
+
+  <Step title="Compliance Audit">
+    CPA verifies:
+    
+    **Governance Compliance:**
+    - Assembly quorum meets minimum requirements
+    - President signature is present and dated
+    - Community has authority to execute project
+    
+    **Financial Validation:**
+    ```python
+    # Verify budget fits within period allocation
+    periodo = project.periodo
+    total_allocated = sum(p.presupuesto_total for p in periodo.proyecto_set.all())
+    available = periodo.monto_asignado + periodo.monto_anterior
+    
+    if total_allocated > available:
+        # Budget overrun - requires observation
+    ```
+    
+    **Documentation Quality:**
+    - All three quotes present and comparable
+    - Selected provider is properly documented
+    - Assembly minutes are official and signed
+    
+    **Project Viability:**
+    - Timeline is realistic
+    - Objectives are measurable
+    - Beneficiary count is reasonable
+  </Step>
+
+  <Step title="CPA Decision">
+    CPA takes one of two actions:
+    
+    **Approve:**
+    ```python
+    # From proyectos/views.py:42-46
+    # Only CPA can approve
+    POST /api/proyectos/{id}/cambiar_estado/
+    {
+      "nuevo_estado": "aprobado",
+      "comentario": "Approved - all requirements met"
+    }
+    ```
+    
+    **Issue Observations:**
+    ```python
+    # From proyectos/views.py:61-63
+    POST /api/proyectos/{id}/cambiar_estado/
+    {
+      "nuevo_estado": "observaciones",
+      "comentario": "1) Need valid RUT on quote #2, 2) Assembly minutes missing secretary signature"
+    }
+    ```
+  </Step>
+</Steps>
+
+### State Transition Audit Trail
+
+Every state change is recorded:
+
+```python
+# From proyectos/models.py:46-55
+HistorialEstado.objects.create(
+    proyecto=proyecto,
+    estado_anterior="revision_cpa",
+    estado_nuevo="aprobado",
+    usuario=cpa_user,
+    fecha=timezone.now(),
+    comentario="Approved after documentation review"
+)
+```
+
+This creates a complete audit trail accessible via `proyecto.historial.all()`.
+
+## Phase 4: Corrections (Observaciones)
+
+If CPA issues observations, community must address them.
+
+<Steps>
+  <Step title="Review Feedback">
+    Community admin checks the observation comments:
+    
+    ```python
+    # Get latest history entry
+    latest = proyecto.historial.order_by('-fecha').first()
+    observations = latest.comentario
+    ```
+  </Step>
+
+  <Step title="Make Corrections">
+    Address each observation:
+    - Upload missing documents
+    - Correct invalid information
+    - Add clarifying details
+    - Update budget if needed
+  </Step>
+
+  <Step title="Resubmit">
+    Return to internal review:
+    
+    ```python
+    POST /api/proyectos/{id}/cambiar_estado/
+    {
+      "nuevo_estado": "revision_interna",
+      "comentario": "All observations addressed: 1) Updated quote with RUT, 2) Uploaded signed minutes"
+    }
+    ```
+    
+    The project cycles back through internal and CPA review.
+  </Step>
+</Steps>
+
+<Info>
+Projects can cycle between `observaciones` → `revision_interna` → `revision_cpa` multiple times until all issues are resolved.
+</Info>
+
+## Phase 5: Execution (Ejecucion)
+
+Once approved, the project enters active execution.
+
+<Steps>
+  <Step title="Begin Execution">
+    When the project start date arrives or work begins:
+    
+    ```python
+    POST /api/proyectos/{id}/cambiar_estado/
+    {
+      "nuevo_estado": "ejecucion",
+      "comentario": "Project work commenced"
+    }
+    ```
+    
+    The project is now active and can receive expense renditions.
+  </Step>
+
+  <Step title="Submit Expense Renditions">
+    As expenses occur, submit renditions:
+    
+    ```python
+    # From rendiciones/models.py:3-24
+    POST /api/rendiciones/
+    {
+      "proyecto": project_id,
+      "descripcion": "First phase materials - roofing sheets and fasteners",
+      "monto_rendido": 350000.00,
+      "numero_documento": "F-033-45678",
+      "fecha_rendicion": "2024-04-15",
+      "documentos_adjuntos": [doc_id_1, doc_id_2],
+      "estado": "pendiente"  # Default
+    }
+    ```
+    
+    Each rendition goes through its own approval cycle.
+  </Step>
+
+  <Step title="Track Budget Execution">
+    Monitor spending against budget:
+    
+    ```python
+    # From proyectos/models.py:23-24
+    proyecto.total_rendido  # Sum of all submitted renditions
+    proyecto.estado_rendicion  # Overall status
+    
+    # Calculate remaining budget
+    remaining = proyecto.presupuesto_total - proyecto.total_rendido
+    execution_pct = (proyecto.total_rendido / proyecto.presupuesto_total) * 100
+    ```
+  </Step>
+
+  <Step title="Report Physical Progress" optional>
+    If you have ITO role, report project advancement:
+    
+    ```python
+    # From proyectos/models.py:60-70
+    POST /api/reportes-avance/
+    {
+      "proyecto": project_id,
+      "porcentaje_avance": 45,
+      "observaciones": "Structural repairs complete, roofing 50% installed",
+      "foto_avance": [uploaded_image]
+    }
+    ```
+    
+    Progress reports help auditors verify work is proceeding.
+  </Step>
+</Steps>
+
+### Rendition Workflow Within Execution
+
+Each rendition follows its own state machine:
+
+```mermaid
+stateDiagram-v2
+    [*] --> pendiente: Submit
+    pendiente --> aprobado: CPA approves
+    pendiente --> observado: Issues found
+    pendiente --> rechazado: Not valid
+    observado --> pendiente: Corrections made
+    aprobado --> pagado: Payment processed
+    pagado --> [*]
+    rechazado --> [*]
+```
+
+**Rendition States** (from `rendiciones/models.py:4-10`):
+- `pendiente`: Awaiting CPA review
+- `aprobado`: Approved by CPA, ready for payment
+- `observado`: Has issues to correct
+- `rechazado`: Not approved, cannot proceed
+- `pagado`: Payment completed to provider
+
+### Financial Tracking During Execution
+
+```python
+# Calculate key financial metrics
+project = Proyecto.objects.get(id=project_id)
+
+# Total justified
+total_submitted = project.rendicion_set.aggregate(
+    Sum('monto_rendido')
+)['monto_rendido__sum'] or 0
+
+# Approved amount (ready for payment)
+approved_amount = project.rendicion_set.filter(
+    estado='aprobado'
+).aggregate(
+    Sum('monto_rendido')
+)['monto_rendido__sum'] or 0
+
+# Actually paid out
+paid_amount = project.rendicion_set.filter(
+    estado='pagado'
+).aggregate(
+    Sum('monto_rendido')
+)['monto_rendido__sum'] or 0
+
+# Pending approval
+pending_amount = project.rendicion_set.filter(
+    estado='pendiente'
+).aggregate(
+    Sum('monto_rendido')
+)['monto_rendido__sum'] or 0
+```
+
+<Warning>
+**Budget Compliance**: The sum of all renditions (`total_rendido`) cannot exceed `presupuesto_total`. The system should validate this before allowing rendition submission.
+</Warning>
+
+## Phase 6: Closure (Cierre)
+
+When project work is complete and all renditions are processed.
+
+<Steps>
+  <Step title="Verify Completion Criteria">
+    Before closing, confirm:
+    
+    - [ ] All work is complete (100% physical progress)
+    - [ ] All expenses have been submitted as renditions
+    - [ ] All renditions are either `aprobado` or `pagado`
+    - [ ] No pending or observed renditions remain
+    - [ ] Project objectives have been met
+    - [ ] Final documentation is uploaded
+  </Step>
+
+  <Step title="Prepare Closure Documentation">
+    Upload final documents:
+    
+    - Final progress report (100% completion)
+    - Photos of completed work
+    - Certificate of completion (if applicable)
+    - Beneficiary impact report
+    - Final financial summary
+  </Step>
+
+  <Step title="Close Project">
+    Transition to closed state:
+    
+    ```python
+    POST /api/proyectos/{id}/cambiar_estado/
+    {
+      "nuevo_estado": "cierre",
+      "comentario": "Project complete - all objectives met, renditions processed"
+    }
+    ```
+  </Step>
+
+  <Step title="Final Review" optional>
+    CPA may perform final audit:
+    
+    - Verify all renditions sum to total spent
+    - Confirm objectives were achieved
+    - Review final documentation
+    - Issue final approval or request corrections
+  </Step>
+</Steps>
+
+### Post-Closure
+
+Once closed:
+- Project is **read-only** (no further edits)
+- No new renditions can be submitted
+- Project appears in historical reports
+- Budget is freed up for period summary
+- Historical data remains accessible for audits
+
+## Timeline Example
+
+Typical project timeline:
+
+```
+Week 1-2:   Borrador (draft and document gathering)
+Week 2:     Revision Interna (internal review)
+Week 3-4:   Revision CPA (external audit)
+Week 4:     Aprobado (approved)
+Week 5-18:  Ejecucion (3-month execution)
+  Week 6:   First rendition submitted
+  Week 7:   First rendition approved
+  Week 10:  Second rendition submitted
+  Week 11:  Second rendition approved
+  Week 14:  Third rendition submitted
+  Week 15:  Third rendition approved, final payment
+Week 19:    Cierre (project closure)
+
+Total: ~19 weeks from initiation to closure
+```
+
+<Tip>
+**Planning Tip**: Add 2-4 weeks to your desired execution period to account for approval time. If you need work done by June 30, start the approval process in early March.
+</Tip>
+
+## Common Lifecycle Issues
+
+<AccordionGroup>
+  <Accordion title="Stuck in Observaciones">
+    **Symptom**: Project cycles between observaciones and revision_interna multiple times.
+    
+    **Causes**:
+    - Not fully addressing all observation points
+    - Submitting incomplete corrections
+    - Misunderstanding CPA requirements
+    
+    **Solution**: 
+    - Request clarification meeting with CPA
+    - Address ALL points before resubmitting
+    - Use checklist to verify corrections
+  </Accordion>
+
+  <Accordion title="Delayed Execution Start">
+    **Symptom**: Project approved but not moved to ejecucion, work cannot begin.
+    
+    **Causes**:
+    - Waiting for fecha_inicio
+    - Forgetting to transition state
+    - Waiting for contract signing
+    
+    **Solution**:
+    - Manually transition to ejecucion when ready
+    - Ensure fecha_inicio is accurate
+    - Don't block on external factors
+  </Accordion>
+
+  <Accordion title="Cannot Submit Renditions">
+    **Symptom**: System rejects rendition submission.
+    
+    **Causes**:
+    - Project not in `ejecucion` state
+    - Rendition date outside project period
+    - Amount exceeds remaining budget
+    
+    **Solution**:
+    ```python
+    # Check project state
+    if proyecto.estado != 'ejecucion':
+        # Must be in execution to submit renditions
+    
+    # Check date range
+    if not (proyecto.fecha_inicio <= date <= proyecto.fecha_fin):
+        # Extend fecha_fin or correct rendition date
+    
+    # Check budget
+    remaining = proyecto.presupuesto_total - proyecto.total_rendido
+    if monto > remaining:
+        # Request budget increase or split rendition
+    ```
+  </Accordion>
+
+  <Accordion title="Project Past Deadline">
+    **Symptom**: Project shows as "atrasado" (delayed) in alerts.
+    
+    **Causes**:
+    - fecha_fin passed but project not closed
+    - Work took longer than planned
+    - Rendition processing delayed closure
+    
+    **Solution**:
+    ```python
+    # From dashboard/views.py:52-54
+    # Projects are "atrasado" if:
+    # fecha_fin < today AND estado not in ['cierre', 'rechazado']
+    
+    # Option 1: Close project if actually complete
+    {"nuevo_estado": "cierre"}
+    
+    # Option 2: Extend fecha_fin if work ongoing
+    proyecto.fecha_fin = new_extended_date
+    proyecto.save()
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## State Transition Matrix
+
+Valid transitions (enforced in `proyectos/views.py:30-83`):
+
+| From State | To State | Required Role | Conditions |
+|------------|----------|---------------|------------|
+| borrador | revision_interna | Admin | All fields complete |
+| revision_interna | revision_cpa | Presidente/Directorio | Passed internal review |
+| revision_interna | borrador | Admin | Need revisions |
+| revision_cpa | aprobado | CPA only | All requirements met |
+| revision_cpa | observaciones | CPA only | Issues found |
+| observaciones | revision_interna | Admin | Corrections made |
+| aprobado | ejecucion | Admin | Ready to start |
+| ejecucion | cierre | Admin | Work complete |
+
+<Warning>
+**Invalid Transitions**: The API will reject attempts to skip states (e.g., borrador → aprobado) or make unauthorized transitions (e.g., non-CPA trying to approve).
+</Warning>
+
+## Best Practices
+
+<CardGroup cols={2}>
+  <Card title="Plan Ahead" icon="calendar">
+    Start projects 4-6 weeks before work needs to begin to allow for approval cycles.
+  </Card>
+  
+  <Card title="Complete First" icon="clipboard-check">
+    Only submit to review when ALL information and documents are ready.
+  </Card>
+  
+  <Card title="Respond Quickly" icon="bolt">
+    Address observations within 48 hours to maintain momentum.
+  </Card>
+  
+  <Card title="Track Progress" icon="chart-line">
+    Submit regular progress reports to demonstrate advancement.
+  </Card>
+  
+  <Card title="Submit Incrementally" icon="layer-group">
+    Submit renditions as expenses occur, not all at the end.
+  </Card>
+  
+  <Card title="Close Promptly" icon="flag-checkered">
+    Move projects to cierre as soon as work completes.
+  </Card>
+</CardGroup>
+
+## Related Resources
+
+<CardGroup cols={2}>
+  <Card title="Community Admin Guide" icon="users" href="/guides/community-admin">
+    Detailed admin actions for each phase
+  </Card>
+  <Card title="Auditor Guide" icon="clipboard-check" href="/guides/auditor">
+    CPA review process and criteria
+  </Card>
+  <Card title="Financial Tracking" icon="chart-line" href="/guides/financial-tracking">
+    Budget and expense management throughout lifecycle
+  </Card>
+  <Card title="Projects API" icon="code" href="/api/projects/list">
+    Technical API documentation
+  </Card>
+</CardGroup>

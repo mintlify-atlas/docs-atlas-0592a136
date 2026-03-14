@@ -1,0 +1,327 @@
+---
+title: 'Budgets'
+api: 'GET /api/finanzas/movimientos/'
+description: 'Track financial movements and budget allocations across periods'
+---
+
+## Overview
+
+The budgets module tracks financial movements (Movimientos) within communities and periods. This includes income, expenses, transfers, and other financial transactions that affect the overall budget.
+
+## List Financial Movements
+
+<RequestExample>
+```bash cURL
+curl -X GET "https://api.auditoriapp.com/api/finanzas/movimientos/" \
+  -H "Authorization: Bearer YOUR_TOKEN"
+```
+
+```python Python
+import requests
+
+response = requests.get(
+    "https://api.auditoriapp.com/api/finanzas/movimientos/",
+    headers={"Authorization": "Bearer YOUR_TOKEN"}
+)
+print(response.json())
+```
+</RequestExample>
+
+<ResponseExample>
+```json Response
+[
+  {
+    "id": 1,
+    "comunidad": 1,
+    "periodo": 3,
+    "monto": "5000000.00",
+    "tipo": "ingreso",
+    "fecha": "2025-01-15",
+    "descripcion": "Asignación presupuestaria anual del gobierno regional"
+  },
+  {
+    "id": 2,
+    "comunidad": 1,
+    "periodo": 3,
+    "monto": "1200000.00",
+    "tipo": "egreso",
+    "fecha": "2025-02-10",
+    "descripcion": "Pago a proveedor - Proyecto de Iluminación"
+  },
+  {
+    "id": 3,
+    "comunidad": 1,
+    "periodo": 3,
+    "monto": "800000.00",
+    "tipo": "transferencia",
+    "fecha": "2025-03-05",
+    "descripcion": "Transferencia interna para fondo de emergencia"
+  }
+]
+```
+</ResponseExample>
+
+### Response Fields
+
+<ResponseField name="id" type="integer">
+  Unique identifier for the financial movement
+</ResponseField>
+
+<ResponseField name="comunidad" type="integer">
+  ID of the community this movement belongs to
+</ResponseField>
+
+<ResponseField name="periodo" type="integer">
+  ID of the financial period this movement is recorded in
+</ResponseField>
+
+<ResponseField name="monto" type="decimal">
+  Amount of the movement in CLP (Chilean Pesos)
+</ResponseField>
+
+<ResponseField name="tipo" type="string">
+  Type of financial movement. Common values include:
+  - `ingreso`: Income/revenue
+  - `egreso`: Expense/expenditure
+  - `transferencia`: Transfer between accounts
+  - `ajuste`: Adjustment
+  - `reembolso`: Reimbursement
+</ResponseField>
+
+<ResponseField name="fecha" type="date">
+  Date when the movement occurred (YYYY-MM-DD format)
+</ResponseField>
+
+<ResponseField name="descripcion" type="string">
+  Detailed description of the financial movement
+</ResponseField>
+
+## Create Financial Movement
+
+<RequestExample>
+```bash cURL
+curl -X POST "https://api.auditoriapp.com/api/finanzas/movimientos/" \
+  -H "Authorization: Bearer YOUR_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "comunidad": 1,
+    "periodo": 3,
+    "monto": "2500000.00",
+    "tipo": "ingreso",
+    "fecha": "2025-03-14",
+    "descripcion": "Aporte extraordinario de socios para mejoras"
+  }'
+```
+
+```python Python
+import requests
+
+data = {
+    "comunidad": 1,
+    "periodo": 3,
+    "monto": "2500000.00",
+    "tipo": "ingreso",
+    "fecha": "2025-03-14",
+    "descripcion": "Aporte extraordinario de socios para mejoras"
+}
+
+response = requests.post(
+    "https://api.auditoriapp.com/api/finanzas/movimientos/",
+    headers={"Authorization": "Bearer YOUR_TOKEN"},
+    json=data
+)
+print(response.json())
+```
+</RequestExample>
+
+### Request Body
+
+<ParamField path="comunidad" type="integer" required>
+  ID of the community for this movement
+</ParamField>
+
+<ParamField path="periodo" type="integer" required>
+  ID of the financial period to record this movement in
+</ParamField>
+
+<ParamField path="monto" type="decimal" required>
+  Amount of the movement (positive for income, can be negative for expenses)
+</ParamField>
+
+<ParamField path="tipo" type="string" required>
+  Type of movement (e.g., "ingreso", "egreso", "transferencia")
+</ParamField>
+
+<ParamField path="fecha" type="date" required>
+  Date of the movement (YYYY-MM-DD)
+</ParamField>
+
+<ParamField path="descripcion" type="string" required>
+  Detailed description explaining the movement
+</ParamField>
+
+## Get Movement Details
+
+```http
+GET /api/finanzas/movimientos/{id}/
+```
+
+Retrieve details of a specific financial movement.
+
+### Path Parameters
+
+<ParamField path="id" type="integer" required>
+  The ID of the movement to retrieve
+</ParamField>
+
+<RequestExample>
+```bash cURL
+curl -X GET "https://api.auditoriapp.com/api/finanzas/movimientos/1/" \
+  -H "Authorization: Bearer YOUR_TOKEN"
+```
+
+```python Python
+import requests
+
+response = requests.get(
+    "https://api.auditoriapp.com/api/finanzas/movimientos/1/",
+    headers={"Authorization": "Bearer YOUR_TOKEN"}
+)
+print(response.json())
+```
+</RequestExample>
+
+## Update Financial Movement
+
+```http
+PUT /api/finanzas/movimientos/{id}/
+PATCH /api/finanzas/movimientos/{id}/
+```
+
+Update an existing financial movement. Use PUT for full updates or PATCH for partial updates.
+
+<RequestExample>
+```bash cURL
+curl -X PATCH "https://api.auditoriapp.com/api/finanzas/movimientos/1/" \
+  -H "Authorization: Bearer YOUR_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "descripcion": "Asignación presupuestaria anual del gobierno regional - ACTUALIZADO",
+    "monto": "5500000.00"
+  }'
+```
+
+```python Python
+import requests
+
+data = {
+    "descripcion": "Asignación presupuestaria anual del gobierno regional - ACTUALIZADO",
+    "monto": "5500000.00"
+}
+
+response = requests.patch(
+    "https://api.auditoriapp.com/api/finanzas/movimientos/1/",
+    headers={"Authorization": "Bearer YOUR_TOKEN"},
+    json=data
+)
+print(response.json())
+```
+</RequestExample>
+
+## Delete Financial Movement
+
+```http
+DELETE /api/finanzas/movimientos/{id}/
+```
+
+Delete a financial movement. Use with caution as this affects budget calculations.
+
+<RequestExample>
+```bash cURL
+curl -X DELETE "https://api.auditoriapp.com/api/finanzas/movimientos/1/" \
+  -H "Authorization: Bearer YOUR_TOKEN"
+```
+
+```python Python
+import requests
+
+response = requests.delete(
+    "https://api.auditoriapp.com/api/finanzas/movimientos/1/",
+    headers={"Authorization": "Bearer YOUR_TOKEN"}
+)
+print(response.status_code)  # 204 on success
+```
+</RequestExample>
+
+## Common Movement Types
+
+<CardGroup cols={2}>
+  <Card title="Income (Ingreso)" icon="arrow-down">
+    Budget allocations, contributions, grants, and other revenue sources
+  </Card>
+  <Card title="Expense (Egreso)" icon="arrow-up">
+    Payments, purchases, and other expenditures from community funds
+  </Card>
+  <Card title="Transfer (Transferencia)" icon="arrows-left-right">
+    Internal transfers between accounts or budget categories
+  </Card>
+  <Card title="Adjustment (Ajuste)" icon="sliders">
+    Corrections, reconciliations, and budget adjustments
+  </Card>
+</CardGroup>
+
+## Budget Tracking
+
+Financial movements work together with periods and renditions to provide complete budget tracking:
+
+1. **Periods** define the budget allocation (`monto_asignado`) and carryover (`monto_anterior`)
+2. **Movements** track additional income, transfers, and direct expenses
+3. **Renditions** track project-specific expenses that go through approval workflow
+4. **Balance Calculation**: Period balance = (monto_asignado + monto_anterior + income movements) - (expense movements + paid renditions)
+
+## Integration with Projects
+
+While movements track general financial activity, project-specific expenses should be recorded as **Renditions** instead. This ensures:
+
+- Proper approval workflow through CPA/auditors
+- Attachment of supporting documents
+- Project-specific expense tracking
+- Accurate project budget vs. actual reporting
+
+## Example Workflow
+
+1. **Budget Allocation**: Create income movement when government funds are received
+   ```json
+   {
+     "tipo": "ingreso",
+     "monto": "50000000.00",
+     "descripcion": "Subsidio gubernamental trimestral"
+   }
+   ```
+
+2. **Direct Expense**: Record expenses not tied to specific projects
+   ```json
+   {
+     "tipo": "egreso",
+     "monto": "500000.00",
+     "descripcion": "Gastos administrativos - honorarios contador"
+   }
+   ```
+
+3. **Emergency Transfer**: Move funds to reserve
+   ```json
+   {
+     "tipo": "transferencia",
+     "monto": "2000000.00",
+     "descripcion": "Transferencia a fondo de emergencia"
+   }
+   ```
+
+## Notes
+
+- All amounts are in Chilean Pesos (CLP)
+- Movements are tied to both a community and a specific financial period
+- For project-specific expenses, use the Renditions API instead
+- The `tipo` field is flexible - communities can define their own movement types
+- Financial movements affect overall community budget tracking
+- Access is restricted to authorized financial administrators

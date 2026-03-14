@@ -1,0 +1,524 @@
+---
+title: 'Auditor Guide'
+description: 'Guide for auditors reviewing projects, approving renditions, and ensuring compliance'
+---
+
+Auditors (CPA - Contador Público Autorizado) are responsible for reviewing projects and expense renditions, ensuring compliance with regulations, and maintaining financial accountability.
+
+## Overview
+
+As an auditor in Auditoriapp, you have critical oversight responsibilities:
+
+- Reviewing project proposals before approval
+- Validating expense renditions and supporting documentation
+- Issuing observations when documentation is incomplete or incorrect
+- Approving or rejecting financial requests
+- Monitoring community financial health and compliance
+
+<Info>
+Auditors have cross-community visibility in some configurations, but typically focus on assigned communities. Check your permissions with your system administrator.
+</Info>
+
+## User Roles and Permissions
+
+Auditor roles in the system:
+
+```python
+# From usuarios/models.py:7-14
+rol choices:
+  'auditor': General auditor role
+  'cpa': CPA Revisor (primary approval authority)
+  
+es_auditor: True  # Flag for auditor-specific permissions
+```
+
+**Key Permissions:**
+- Review and change project states
+- Approve/reject/observe renditions
+- View all community financial data
+- Access historical audit trails
+
+<Warning>
+Only users with `rol='cpa'` can approve projects and transition them to `aprobado` state. This is enforced at the application level (proyectos/views.py:42-46).
+</Warning>
+
+## Reviewing Project Proposals
+
+Projects submitted for CPA review appear in the `revision_cpa` state.
+
+<Steps>
+  <Step title="Access Pending Projects">
+    Filter your project list to show all projects with `estado='revision_cpa'`.
+    
+    These projects have passed internal community review and need your approval before execution can begin.
+  </Step>
+
+  <Step title="Review Project Documentation">
+    Verify all required elements are present:
+    
+    **Governance Requirements:**
+    ```python
+    # From proyectos/models.py:32-36
+    quorum_asamblea: >= minimum required  # Assembly attendance
+    firma_presidente: True                 # President approval
+    fecha_firma_presidente: [timestamp]    # When approved
+    ```
+    
+    **Project Details:**
+    - Clear objectives and justification
+    - Realistic beneficiary estimates
+    - Appropriate budget allocation
+    - Feasible timeline (fecha_inicio to fecha_fin)
+    
+    **Documents** (accessed via document management):
+    - Assembly minutes (acta)
+    - Minimum 3 supplier quotes
+    - Selected provider documentation
+  </Step>
+
+  <Step title="Verify Budget Compliance">
+    Ensure the project budget is within period allocation:
+    
+    ```python
+    # Check against periodos/models.py:13-20
+    community_period = get_active_period(project.comunidad)
+    total_allocated = sum(all_project_budgets_in_period)
+    
+    if total_allocated + project.presupuesto_total > period.monto_asignado:
+        # Budget exceeded, issue observation
+    ```
+  </Step>
+
+  <Step title="Make Approval Decision">
+    Take one of three actions:
+    
+    **Option 1: Approve**
+    ```python
+    # From proyectos/views.py:42-46
+    POST /api/proyectos/{id}/cambiar_estado/
+    {
+      "nuevo_estado": "aprobado",
+      "comentario": "Project approved - all documentation complete"
+    }
+    ```
+    
+    **Option 2: Issue Observations**
+    ```python
+    POST /api/proyectos/{id}/cambiar_estado/
+    {
+      "nuevo_estado": "observaciones",
+      "comentario": "Missing: 1) Valid assembly quorum, 2) Third supplier quote"
+    }
+    ```
+    
+    **Option 3: Reject** (rare, for serious compliance issues)
+    - Document the rejection reason thoroughly
+    - Community must create a new project to reapply
+  </Step>
+</Steps>
+
+### State Transition Rules
+
+The system enforces strict rules for project approval:
+
+```python
+# From proyectos/views.py:42-63
+Rules:
+  1. Only CPA can approve projects
+  2. Project must be in 'revision_cpa' state
+  3. Only CPA can issue observations
+  4. Presidente/Directorio sends to CPA (from revision_interna)
+```
+
+**Audit Trail:**
+
+Every state change creates a history record:
+
+```python
+# From proyectos/models.py:46-55
+HistorialEstado:
+  proyecto: [Project]
+  estado_anterior: "revision_cpa"
+  estado_nuevo: "aprobado"
+  usuario: "CPA María González"
+  fecha: "2024-03-15 10:30:00"
+  comentario: "Approved after documentation review"
+```
+
+This provides complete traceability for all decisions.
+
+## Reviewing Expense Renditions
+
+Renditions are submitted by community administrators to justify project spending.
+
+<Steps>
+  <Step title="View Pending Renditions">
+    Access renditions with `estado='pendiente'`:
+    
+    ```python
+    # From rendiciones/views.py:15-19
+    GET /api/rendiciones/?estado=pendiente
+    
+    # Filtered to your assigned communities
+    ```
+  </Step>
+
+  <Step title="Verify Rendition Details">
+    Check all required information:
+    
+    ```python
+    # From rendiciones/models.py:12-16
+    Rendicion:
+      monto_rendido: 250000.00      # Amount to justify
+      numero_documento: "F-001-123" # Invoice number
+      fecha_rendicion: "2024-03-10" # Expense date
+      descripcion: "Construction materials"
+    ```
+    
+    **Validation Checklist:**
+    - Amount within remaining project budget
+    - Invoice date within project execution period
+    - Invoice number format is valid
+    - Description matches project objectives
+  </Step>
+
+  <Step title="Review Supporting Documents">
+    Examine all attached documentation:
+    
+    ```python
+    # From rendiciones/models.py:17
+    documentos_adjuntos: [Documento]
+      - Invoice/receipt (required)
+      - Proof of payment (if applicable)
+      - Photos of work/materials (recommended)
+      - Delivery receipts (for goods)
+    ```
+    
+    **Document Quality:**
+    - Legible and complete
+    - Contains all required tax information
+    - Matches the rendition amount
+    - Issued to the correct entity (community)
+  </Step>
+
+  <Step title="Make Review Decision">
+    Take action using the review endpoint:
+    
+    ```python
+    # From rendiciones/views.py:22-43
+    POST /api/rendiciones/{id}/revisar/
+    
+    # Option 1: Approve
+    {
+      "estado": "aprobado",
+      "observacion": "Documentation complete and valid"
+    }
+    
+    # Option 2: Issue Observations
+    {
+      "estado": "observado",
+      "observacion": "Invoice missing RUT. Please provide compliant invoice."
+    }
+    
+    # Option 3: Reject
+    {
+      "estado": "rechazado",
+      "observacion": "Expense not covered by project scope. See approved objectives."
+    }
+    ```
+    
+    The system automatically records:
+    ```python
+    # From rendiciones/models.py:22-23
+    revisor: [Your user account]
+    fecha_revision: [Current timestamp]
+    ```
+  </Step>
+</Steps>
+
+<Tip>
+**Efficiency Tip**: When reviewing multiple renditions for the same project, check them together to ensure consistent application of standards and to catch any duplicate submissions.
+</Tip>
+
+## Writing Effective Observations
+
+Clear observations help communities correct issues quickly.
+
+### Observation Best Practices
+
+<AccordionGroup>
+  <Accordion title="Be Specific">
+    **Bad**: "Documentation incomplete"
+    
+    **Good**: "Missing: 1) Invoice with tax identification (RUT), 2) Proof of payment (bank transfer receipt), 3) Photo of delivered materials"
+  </Accordion>
+
+  <Accordion title="Cite Regulations">
+    **Bad**: "This invoice is not valid"
+    
+    **Good**: "Invoice does not comply with SII requirements - missing issuer RUT and itemized breakdown per Decreto 55/1977"
+  </Accordion>
+
+  <Accordion title="Provide Solutions">
+    **Bad**: "Amount is wrong"
+    
+    **Good**: "Rendition shows $250,000 but invoice total is $245,000. Please correct the monto_rendido to match the invoice, or provide explanation for the difference."
+  </Accordion>
+
+  <Accordion title="Set Clear Expectations">
+    **Bad**: "Need more information"
+    
+    **Good**: "Please provide: 1) Signed contract with provider, 2) Delivery confirmation, 3) Quality inspection report. Resubmit within 5 business days."
+  </Accordion>
+</AccordionGroup>
+
+## Monitoring Community Financial Health
+
+Use the dashboard KPIs to track overall community performance.
+
+```python
+# From dashboard/views.py:67-82
+GET /api/dashboard/kpis/
+
+Response:
+{
+  "periodo": {
+    "nombre": "2024 Budget Period",
+    "monto_asignado": 5000000,
+    "fecha_inicio": "2024-01-01",
+    "fecha_fin": "2024-12-31"
+  },
+  "kpis": {
+    "total_proyectos": 12,
+    "proyectos_activos": 8,
+    "presupuesto_total": 4850000,
+    "total_pagado": 3200000,
+    "total_rendido_aprobado": 3600000,
+    "porcentaje_ejecucion_fin": 66.0
+  },
+  "alertas": {
+    "rendiciones_observadas": 3,
+    "rendiciones_pendientes": 7,
+    "proyectos_atrasados": 2
+  }
+}
+```
+
+### Key Metrics to Monitor
+
+| Metric | What It Means | Action Threshold |
+|--------|---------------|------------------|
+| `proyectos_atrasados` | Projects past deadline but not closed | > 0 (investigate) |
+| `rendiciones_pendientes` | Awaiting your review | > 10 (prioritize reviews) |
+| `rendiciones_observadas` | Waiting for community correction | > 5 (follow up with communities) |
+| `porcentaje_ejecucion_fin` | Budget execution rate | < 50% midyear (under-execution risk) |
+| | | > 95% (over-execution risk) |
+
+<Warning>
+**Red Flags:**
+- Execution percentage significantly behind schedule
+- Large number of observed/rejected renditions (may indicate training need)
+- Projects remaining in `ejecucion` past `fecha_fin`
+- Multiple projects in `observaciones` state for extended periods
+</Warning>
+
+## Rendition Status Chart
+
+The dashboard provides a visual breakdown:
+
+```python
+# From dashboard/views.py:84-90
+"charts": {
+  "rendiciones": [
+    {"name": "Aprobado", "value": 45},
+    {"name": "Observado", "value": 8},
+    {"name": "Pendiente", "value": 12},
+    {"name": "Rechazado", "value": 2}
+  ]
+}
+```
+
+**Healthy Distribution:**
+- 70-80% approved
+- 10-15% pending (normal workflow)
+- 5-10% observed (being corrected)
+- Less than 5% rejected
+
+## Common Review Scenarios
+
+<AccordionGroup>
+  <Accordion title="Invoice Amount Mismatch">
+    **Situation**: Rendition amount doesn't match invoice total.
+    
+    **Review**:
+    ```python
+    if rendicion.monto_rendido != invoice_total:
+        estado = "observado"
+        observacion = f"Rendition shows {rendicion.monto_rendido} but invoice totals {invoice_total}. Please correct or explain."
+    ```
+    
+    **Resolution**: Community corrects amount or provides valid explanation (e.g., partial payment).
+  </Accordion>
+
+  <Accordion title="Missing Tax Documentation">
+    **Situation**: Invoice lacks required tax information.
+    
+    **Review**:
+    ```python
+    estado = "observado"
+    observacion = "Invoice must include: 1) Issuer RUT, 2) Recipient RUT, 3) Tax breakdown (IVA), 4) Sequential folio number"
+    ```
+    
+    **Resolution**: Community provides compliant invoice or tax-exempt receipt.
+  </Accordion>
+
+  <Accordion title="Expense Outside Project Scope">
+    **Situation**: Rendition doesn't align with approved project objectives.
+    
+    **Review**:
+    ```python
+    # Check against proyectos/models.py:28
+    if not aligns_with(rendicion.descripcion, proyecto.objetivos):
+        estado = "rechazado"
+        observacion = f"Expense '{rendicion.descripcion}' not covered by approved objectives: '{proyecto.objetivos}'"
+    ```
+    
+    **Resolution**: Typically rejected unless community can demonstrate alignment.
+  </Accordion>
+
+  <Accordion title="Budget Overrun">
+    **Situation**: Rendition would exceed project budget.
+    
+    **Review**:
+    ```python
+    # From proyectos/models.py:20-23
+    remaining = proyecto.presupuesto_total - proyecto.total_rendido
+    
+    if rendicion.monto_rendido > remaining:
+        estado = "observado"
+        observacion = f"Rendition ({rendicion.monto_rendido}) exceeds remaining budget ({remaining}). Budget amendment required."
+    ```
+    
+    **Resolution**: Community must either reduce rendition or request budget modification.
+  </Accordion>
+
+  <Accordion title="Date Outside Project Period">
+    **Situation**: Expense date is before project start or after project end.
+    
+    **Review**:
+    ```python
+    # From proyectos/models.py:18-19
+    if not (proyecto.fecha_inicio <= rendicion.fecha_rendicion <= proyecto.fecha_fin):
+        estado = "observado"
+        observacion = f"Expense date {rendicion.fecha_rendicion} outside project period ({proyecto.fecha_inicio} to {proyecto.fecha_fin})"
+    ```
+    
+    **Resolution**: Verify date accuracy; may require project timeline adjustment if legitimate.
+  </Accordion>
+</AccordionGroup>
+
+## Audit Trail and Reporting
+
+All your review actions are tracked for accountability:
+
+```python
+# Rendition audit trail
+Rendicion:
+  estado: "aprobado"
+  observacion: "Approved - all documentation valid"
+  revisor: User(rol='cpa', nombre='María González')
+  fecha_revision: "2024-03-15 14:30:00"
+
+# Project state history
+HistorialEstado:
+  proyecto: "Community Center Renovation"
+  estado_anterior: "revision_cpa"
+  estado_nuevo: "aprobado"
+  usuario: User(rol='cpa')
+  fecha: "2024-03-10 09:15:00"
+  comentario: "Approved after governance documentation verified"
+```
+
+<Info>
+You can generate reports filtering by date range, community, or decision type to track your review patterns and community compliance trends.
+</Info>
+
+## Review Workflow Optimization
+
+<Steps>
+  <Step title="Batch Review by Community">
+    Review all pending items for one community at a time to maintain context and consistency.
+  </Step>
+
+  <Step title="Prioritize by Age">
+    Review oldest pending items first (sorted by `fecha_rendicion` or submission date) to maintain fair processing times.
+  </Step>
+
+  <Step title="Use Templates for Common Issues">
+    Create observation templates for frequently encountered issues:
+    
+    - Missing tax information
+    - Incomplete quote documentation
+    - Assembly quorum validation
+    - Budget compliance
+  </Step>
+
+  <Step title="Schedule Regular Review Sessions">
+    Set aside dedicated time blocks (e.g., daily 10-12am) to process reviews, preventing backlogs.
+  </Step>
+</Steps>
+
+## Collaboration with Communities
+
+### Building Effective Relationships
+
+- **Be Responsive**: Aim to review items within 3-5 business days
+- **Be Educational**: Explain why issues matter, not just what's wrong
+- **Be Consistent**: Apply standards uniformly across all communities
+- **Be Available**: Offer office hours or Q&A sessions for complex cases
+
+### Training Opportunities
+
+If you notice repeated issues:
+
+1. Document common mistakes
+2. Create training materials or FAQ
+3. Offer community administrator training sessions
+4. Share approved examples as templates
+
+## Best Practices
+
+<CardGroup cols={2}>
+  <Card title="Document Everything" icon="file-lines">
+    Write detailed observations that could be understood by a third party reviewing the audit trail months later.
+  </Card>
+  
+  <Card title="Be Timely" icon="clock">
+    Delayed reviews block community cash flow and project progress. Prioritize timely processing.
+  </Card>
+  
+  <Card title="Stay Updated" icon="book">
+    Keep current on tax regulations, funding requirements, and organizational policies.
+  </Card>
+  
+  <Card title="Escalate When Needed" icon="arrow-up-right-dots">
+    For complex compliance issues or suspected fraud, escalate to senior auditors or legal.
+  </Card>
+</CardGroup>
+
+## Related Resources
+
+<CardGroup cols={2}>
+  <Card title="Community Admin Guide" icon="users" href="/guides/community-admin">
+    Understand the administrator's workflow and constraints
+  </Card>
+  <Card title="Project Lifecycle" icon="diagram-project" href="/guides/project-lifecycle">
+    See the complete project flow from both perspectives
+  </Card>
+  <Card title="Financial Tracking" icon="chart-line" href="/guides/financial-tracking">
+    Deep dive into budget calculations and reporting
+  </Card>
+  <Card title="API Reference" icon="code" href="/api/financial/renditions">
+    Technical API documentation for renditions
+  </Card>
+</CardGroup>

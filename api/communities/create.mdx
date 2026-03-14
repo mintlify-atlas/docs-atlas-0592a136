@@ -1,0 +1,105 @@
+---
+title: 'Create Community'
+openapi: 'POST /api/comunidades'
+---
+
+<RequestExample>
+```bash cURL
+curl -X POST https://api.auditoriapp.com/api/comunidades/ \
+  -H "Authorization: Bearer YOUR_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "nombre": "Nueva Comunidad",
+    "activa": true,
+    "usuario": 5
+  }'
+```
+
+```python Python
+import requests
+
+data = {
+    "nombre": "Nueva Comunidad",
+    "activa": True,
+    "usuario": 5
+}
+
+response = requests.post(
+    "https://api.auditoriapp.com/api/comunidades/",
+    headers={
+        "Authorization": "Bearer YOUR_TOKEN",
+        "Content-Type": "application/json"
+    },
+    json=data
+)
+print(response.json())
+```
+</RequestExample>
+
+<ResponseExample>
+```json 201 Created
+{
+  "id": 3,
+  "nombre": "Nueva Comunidad",
+  "activa": true,
+  "creada_en": "2024-03-15T09:20:00Z",
+  "usuario": 5
+}
+```
+
+```json 400 Bad Request
+{
+  "nombre": [
+    "This field is required."
+  ]
+}
+```
+</ResponseExample>
+
+## Endpoint
+
+```
+POST /api/comunidades/
+```
+
+Creates a new community in the system.
+
+## Authentication
+
+Requires a valid Bearer token in the Authorization header.
+
+## Request Body
+
+<ParamField body="nombre" type="string" required>
+  Name of the community (max 255 characters)
+</ParamField>
+
+<ParamField body="activa" type="boolean" default="true">
+  Whether the community is active
+</ParamField>
+
+<ParamField body="usuario" type="integer" optional>
+  ID of the user to associate with this community
+</ParamField>
+
+## Response Fields
+
+<ResponseField name="id" type="integer">
+  Unique identifier assigned to the new community
+</ResponseField>
+
+<ResponseField name="nombre" type="string">
+  Name of the created community
+</ResponseField>
+
+<ResponseField name="activa" type="boolean">
+  Active status of the community
+</ResponseField>
+
+<ResponseField name="creada_en" type="datetime">
+  Timestamp when the community was created (ISO 8601 format)
+</ResponseField>
+
+<ResponseField name="usuario" type="integer">
+  ID of the associated user
+</ResponseField>

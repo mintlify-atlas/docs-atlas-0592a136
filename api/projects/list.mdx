@@ -1,0 +1,177 @@
+---
+title: 'List Projects'
+openapi: 'GET /api/proyectos'
+---
+
+<RequestExample>
+```bash cURL
+curl -X GET https://api.auditoriapp.com/api/proyectos/ \
+  -H "Authorization: Bearer YOUR_TOKEN"
+```
+
+```python Python
+import requests
+
+response = requests.get(
+    "https://api.auditoriapp.com/api/proyectos/",
+    headers={"Authorization": "Bearer YOUR_TOKEN"}
+)
+print(response.json())
+```
+</RequestExample>
+
+<ResponseExample>
+```json 200 Response
+[
+  {
+    "id": 1,
+    "nombre": "Mejoramiento Plaza Central",
+    "descripcion": "Renovación de infraestructura en plaza comunitaria",
+    "comunidad": 5,
+    "periodo": 2,
+    "fecha_inicio": "2024-04-01",
+    "fecha_fin": "2024-10-31",
+    "presupuesto_total": "15000000.00",
+    "estado": "revision_interna",
+    "total_rendido": "0.00",
+    "estado_rendicion": "Pendiente",
+    "objetivos": "Mejorar espacios de encuentro comunitario",
+    "justificacion": "La plaza actual presenta deterioro estructural",
+    "beneficiarios_estimados": 450,
+    "quorum_asamblea": 32,
+    "firma_presidente": false,
+    "fecha_firma_presidente": null,
+    "acta_url": "https://api.auditoriapp.com/media/documentos/acta_123.pdf",
+    "cotizaciones_urls": [
+      "https://api.auditoriapp.com/media/documentos/cotizacion_1.pdf",
+      "https://api.auditoriapp.com/media/documentos/cotizacion_2.pdf"
+    ],
+    "elegido_url": null,
+    "ultimo_avance_fisico": 0
+  }
+]
+```
+</ResponseExample>
+
+## Endpoint
+
+```
+GET /api/proyectos/
+```
+
+Retrieves a list of projects filtered by the authenticated user's community.
+
+## Authentication
+
+Requires a valid Bearer token. The endpoint automatically filters projects based on the user's associated community.
+
+## Query Parameters
+
+This endpoint uses Django REST Framework's standard filtering capabilities through the ModelViewSet.
+
+## Response Fields
+
+<ResponseField name="id" type="integer">
+  Unique identifier for the project
+</ResponseField>
+
+<ResponseField name="nombre" type="string">
+  Project name (max 255 characters)
+</ResponseField>
+
+<ResponseField name="descripcion" type="string">
+  Detailed description of the project
+</ResponseField>
+
+<ResponseField name="comunidad" type="integer">
+  ID of the associated community
+</ResponseField>
+
+<ResponseField name="periodo" type="integer">
+  ID of the period in which the project is executed
+</ResponseField>
+
+<ResponseField name="fecha_inicio" type="date">
+  Project start date (YYYY-MM-DD format)
+</ResponseField>
+
+<ResponseField name="fecha_fin" type="date">
+  Project end date (YYYY-MM-DD format)
+</ResponseField>
+
+<ResponseField name="presupuesto_total" type="decimal">
+  Total project budget (up to 12 digits, 2 decimal places)
+</ResponseField>
+
+<ResponseField name="estado" type="string">
+  Current workflow state. Possible values:
+  - `borrador`: Draft
+  - `revision_interna`: Internal Review
+  - `revision_cpa`: CPA Review
+  - `observaciones`: With Observations
+  - `aprobado`: Approved
+  - `ejecucion`: In Execution
+  - `cierre`: Closure
+</ResponseField>
+
+<ResponseField name="total_rendido" type="decimal">
+  Total amount accounted for
+</ResponseField>
+
+<ResponseField name="estado_rendicion" type="string">
+  Accountability status (e.g., "Pendiente", "Completo")
+</ResponseField>
+
+<ResponseField name="objetivos" type="string">
+  Main objectives of the project
+</ResponseField>
+
+<ResponseField name="justificacion" type="string">
+  Justification explaining why the project is necessary
+</ResponseField>
+
+<ResponseField name="beneficiarios_estimados" type="integer">
+  Estimated number of beneficiaries
+</ResponseField>
+
+<ResponseField name="quorum_asamblea" type="integer">
+  Number of attendees in the assembly meeting (from acta)
+</ResponseField>
+
+<ResponseField name="firma_presidente" type="boolean">
+  Whether the president has digitally approved the project
+</ResponseField>
+
+<ResponseField name="fecha_firma_presidente" type="datetime">
+  Timestamp when the president signed (ISO 8601 format)
+</ResponseField>
+
+<ResponseField name="acta_url" type="string">
+  URL to the assembly meeting minutes document
+</ResponseField>
+
+<ResponseField name="cotizaciones_urls" type="array">
+  Array of URLs to quotation documents
+</ResponseField>
+
+<ResponseField name="elegido_url" type="string">
+  URL to the selected quotation document
+</ResponseField>
+
+<ResponseField name="ultimo_avance_fisico" type="integer">
+  Latest physical progress percentage (0-100) from most recent progress report
+</ResponseField>
+
+## Retrieve Single Project
+
+```
+GET /api/proyectos/{id}/
+```
+
+Retrieve details of a specific project by ID.
+
+### Path Parameters
+
+<ParamField path="id" type="integer" required>
+  The ID of the project to retrieve
+</ParamField>

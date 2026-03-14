@@ -1,0 +1,199 @@
+---
+title: 'Dashboard'
+description: 'Real-time overview of fund auditing metrics and KPIs'
+icon: 'chart-line'
+---
+
+## Overview
+
+The Dashboard provides a comprehensive real-time view of your community's fund management activities. It displays key performance indicators (KPIs), financial metrics, alerts, and visual charts to help administrators and auditors make informed decisions.
+
+## Key Features
+
+### Multi-Tenant KPIs
+
+All dashboard data is automatically filtered by the authenticated user's community (comunidad), ensuring data isolation in the multi-tenant architecture.
+
+<CodeGroup>
+```python Dashboard KPI Endpoint
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def dashboard_kpis(request):
+    user = request.user
+    if not hasattr(user, 'comunidad') or not user.comunidad:
+        return Response({"error": "Usuario sin comunidad asignada"}, status=400)
+    
+    comunidad = user.comunidad
+    proyectos_qs = Proyecto.objects.filter(comunidad=comunidad)
+    # ... KPI calculations
+```
+</CodeGroup>
+
+### Financial Metrics
+
+The dashboard tracks critical financial data:
+
+<AccordionGroup>
+  <Accordion title="Total Budget" icon="dollar-sign">
+    Sum of all project budgets (`presupuesto_total`) within the community.
+  </Accordion>
+  
+  <Accordion title="Total Paid" icon="money-bill-transfer">
+    Total amount of renditions (expense reports) that have been paid (`estado='pagado'`).
+  </Accordion>
+  
+  <Accordion title="Total Rendered" icon="file-invoice-dollar">
+    Total amount submitted in renditions, regardless of approval status.
+  </Accordion>
+  
+  <Accordion title="Total Approved" icon="circle-check">
+    Total amount of renditions that have been approved (`estado='aprobado'`).
+  </Accordion>
+</AccordionGroup>
+
+### Execution Percentage
+
+Calculates the financial execution rate:
+
+```python
+porcentaje_ejecucion_fin = (total_pagado / presupuesto_total * 100) if presupuesto_total > 0 else 0
+```
+
+## Data Structure
+
+### KPI Response
+
+<ResponseField name="periodo" type="object">
+  Information about the current active period
+  <Expandable title="properties">
+    <ResponseField name="nombre" type="string">
+      Period name (e.g., "Periodo 2024")
+    </ResponseField>
+    <ResponseField name="monto_asignado" type="decimal">
+      Budget allocated for this period
+    </ResponseField>
+    <ResponseField name="fecha_inicio" type="date">
+      Period start date
+    </ResponseField>
+    <ResponseField name="fecha_fin" type="date">
+      Period end date
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="kpis" type="object">
+  Key performance indicators
+  <Expandable title="properties">
+    <ResponseField name="total_proyectos" type="integer">
+      Total number of projects
+    </ResponseField>
+    <ResponseField name="proyectos_activos" type="integer">
+      Projects in execution state
+    </ResponseField>
+    <ResponseField name="presupuesto_total" type="decimal">
+      Sum of all project budgets
+    </ResponseField>
+    <ResponseField name="total_pagado" type="decimal">
+      Total paid to suppliers
+    </ResponseField>
+    <ResponseField name="porcentaje_ejecucion_fin" type="float">
+      Financial execution percentage
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="alertas" type="object">
+  System alerts requiring attention
+  <Expandable title="properties">
+    <ResponseField name="rendiciones_observadas" type="integer">
+      Renditions with observations
+    </ResponseField>
+    <ResponseField name="rendiciones_pendientes" type="integer">
+      Pending renditions awaiting review
+    </ResponseField>
+    <ResponseField name="proyectos_atrasados" type="integer">
+      Overdue projects (past end date, not closed)
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## User Workflows
+
+<Steps>
+  <Step title="Login">
+    User authenticates with their credentials. The system automatically identifies their community.
+  </Step>
+  
+  <Step title="View KPIs">
+    Dashboard loads and displays:
+    - Current period information
+    - Project count and status
+    - Financial execution metrics
+    - Alert indicators
+  </Step>
+  
+  <Step title="Monitor Alerts">
+    Users can identify:
+    - Renditions requiring review
+    - Projects with observations
+    - Overdue projects needing attention
+  </Step>
+  
+  <Step title="View Charts">
+    Visual representation of rendition status distribution helps identify bottlenecks in the approval workflow.
+  </Step>
+</Steps>
+
+## API Endpoint
+
+<Card title="GET /api/dashboard/kpis/" icon="code">
+  Retrieves dashboard KPIs for the authenticated user's community.
+  
+  **Authentication**: Required  
+  **Permissions**: IsAuthenticated
+</Card>
+
+### Example Response
+
+```json
+{
+  "periodo": {
+    "nombre": "Periodo 2024",
+    "monto_asignado": 50000000.00,
+    "fecha_inicio": "2024-01-01",
+    "fecha_fin": "2024-12-31"
+  },
+  "kpis": {
+    "total_proyectos": 15,
+    "proyectos_activos": 8,
+    "presupuesto_total": 45000000.00,
+    "total_pagado": 30000000.00,
+    "total_rendido": 32000000.00,
+    "total_rendido_aprobado": 30500000.00,
+    "porcentaje_ejecucion_fin": 66.67
+  },
+  "alertas": {
+    "rendiciones_observadas": 3,
+    "rendiciones_pendientes": 5,
+    "proyectos_atrasados": 2
+  },
+  "charts": {
+    "rendiciones": [
+      {"name": "Aprobado", "value": 25},
+      {"name": "Observado", "value": 3},
+      {"name": "Pendiente", "value": 5},
+      {"name": "Rechazado", "value": 1}
+    ]
+  }
+}
+```
+
+<Note>
+The dashboard automatically filters all data by the user's community, ensuring proper multi-tenant isolation.
+</Note>
+
+## Related Features
+
+- [Periods](/features/periods) - Learn about period management
+- [Projects](/features/projects) - Understand project tracking
+- [Renditions](/features/renditions) - Explore expense report workflows

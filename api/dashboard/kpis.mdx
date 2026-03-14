@@ -1,0 +1,303 @@
+---
+title: 'Dashboard KPIs'
+api: 'GET /api/dashboard/kpis/'
+description: 'Get key performance indicators and metrics for community project oversight'
+---
+
+## Overview
+
+The Dashboard KPIs endpoint provides a comprehensive snapshot of community financial and project metrics. It aggregates data from projects, renditions, and periods to deliver real-time performance indicators for management and oversight.
+
+## Get Dashboard KPIs
+
+<RequestExample>
+```bash cURL
+curl -X GET "https://api.auditoriapp.com/api/dashboard/kpis/" \
+  -H "Authorization: Bearer YOUR_TOKEN"
+```
+
+```python Python
+import requests
+
+response = requests.get(
+    "https://api.auditoriapp.com/api/dashboard/kpis/",
+    headers={"Authorization": "Bearer YOUR_TOKEN"}
+)
+print(response.json())
+```
+
+```javascript JavaScript
+fetch('https://api.auditoriapp.com/api/dashboard/kpis/', {
+  headers: {
+    'Authorization': 'Bearer YOUR_TOKEN'
+  }
+})
+  .then(response => response.json())
+  .then(data => console.log(data));
+```
+</RequestExample>
+
+<ResponseExample>
+```json Response
+{
+  "periodo": {
+    "nombre": "Periodo 2025",
+    "monto_asignado": "50000000.00",
+    "fecha_inicio": "2025-01-01",
+    "fecha_fin": "2025-12-31"
+  },
+  "kpis": {
+    "total_proyectos": 15,
+    "proyectos_activos": 8,
+    "presupuesto_total": "45000000.00",
+    "total_pagado": "18500000.00",
+    "total_rendido": "22000000.00",
+    "total_rendido_aprobado": "20500000.00",
+    "porcentaje_ejecucion_fin": 41.11
+  },
+  "alertas": {
+    "rendiciones_observadas": 3,
+    "rendiciones_pendientes": 7,
+    "proyectos_atrasados": 2
+  },
+  "charts": {
+    "rendiciones": [
+      {"name": "Aprobado", "value": 12},
+      {"name": "Observado", "value": 3},
+      {"name": "Pendiente", "value": 7},
+      {"name": "Rechazado", "value": 1}
+    ]
+  }
+}
+```
+</ResponseExample>
+
+## Response Structure
+
+The response is organized into four main sections:
+
+### Period Information
+
+<ResponseField name="periodo" type="object">
+  Information about the current active financial period
+  
+  <ResponseField name="periodo.nombre" type="string">
+    Name of the current period (e.g., "Periodo 2025")
+  </ResponseField>
+  
+  <ResponseField name="periodo.monto_asignado" type="decimal">
+    Total budget allocated for this period in CLP
+  </ResponseField>
+  
+  <ResponseField name="periodo.fecha_inicio" type="date">
+    Start date of the current period
+  </ResponseField>
+  
+  <ResponseField name="periodo.fecha_fin" type="date">
+    End date of the current period
+  </ResponseField>
+</ResponseField>
+
+### Key Performance Indicators
+
+<ResponseField name="kpis" type="object">
+  Core financial and project metrics
+  
+  <ResponseField name="kpis.total_proyectos" type="integer">
+    Total number of projects in the community
+  </ResponseField>
+  
+  <ResponseField name="kpis.proyectos_activos" type="integer">
+    Number of projects currently in execution status
+  </ResponseField>
+  
+  <ResponseField name="kpis.presupuesto_total" type="decimal">
+    Sum of all project budgets across the community
+  </ResponseField>
+  
+  <ResponseField name="kpis.total_pagado" type="decimal">
+    Total amount paid out from renditions marked as "pagado"
+  </ResponseField>
+  
+  <ResponseField name="kpis.total_rendido" type="decimal">
+    Total amount reported in all renditions (submitted but not necessarily approved)
+  </ResponseField>
+  
+  <ResponseField name="kpis.total_rendido_aprobado" type="decimal">
+    Total amount from renditions that have been approved by CPA
+  </ResponseField>
+  
+  <ResponseField name="kpis.porcentaje_ejecucion_fin" type="float">
+    Budget execution percentage calculated as: (total_pagado / presupuesto_total) × 100
+  </ResponseField>
+</ResponseField>
+
+### Alerts and Warnings
+
+<ResponseField name="alertas" type="object">
+  Indicators requiring attention or action
+  
+  <ResponseField name="alertas.rendiciones_observadas" type="integer">
+    Number of renditions with observations that need to be addressed
+  </ResponseField>
+  
+  <ResponseField name="alertas.rendiciones_pendientes" type="integer">
+    Number of renditions awaiting review by CPA/auditor
+  </ResponseField>
+  
+  <ResponseField name="alertas.proyectos_atrasados" type="integer">
+    Number of projects past their end date that are not closed or rejected
+  </ResponseField>
+</ResponseField>
+
+### Chart Data
+
+<ResponseField name="charts" type="object">
+  Pre-aggregated data for dashboard visualizations
+  
+  <ResponseField name="charts.rendiciones" type="array">
+    Breakdown of renditions by status for pie/bar charts
+    
+    Each item contains:
+    - `name`: Status name ("Aprobado", "Observado", "Pendiente", "Rechazado")
+    - `value`: Count of renditions in that status
+  </ResponseField>
+</ResponseField>
+
+## Understanding the Metrics
+
+### Financial Health Indicators
+
+<AccordionGroup>
+  <Accordion title="Budget Execution Rate" icon="percentage">
+    The `porcentaje_ejecucion_fin` shows how much of the allocated budget has been spent. 
+    
+    - **< 50%**: Low execution - projects may be delayed
+    - **50-80%**: Healthy execution pace
+    - **> 90%**: High execution - monitor for overspending
+  </Accordion>
+  
+  <Accordion title="Rendido vs Pagado Gap" icon="scale-balanced">
+    Compare `total_rendido` with `total_pagado` to identify payment delays:
+    
+    - **Large gap**: Many approved expenses awaiting payment
+    - **Small gap**: Payment process is efficient
+    
+    Also compare `total_rendido` with `total_rendido_aprobado` to see pending approvals.
+  </Accordion>
+  
+  <Accordion title="Project Activity" icon="diagram-project">
+    The ratio of `proyectos_activos` to `total_proyectos` indicates:
+    
+    - **Low ratio**: Many completed or stalled projects
+    - **High ratio**: Active project portfolio
+    - Monitor `proyectos_atrasados` for execution issues
+  </Accordion>
+</AccordionGroup>
+
+## Use Cases
+
+<CardGroup cols={2}>
+  <Card title="Executive Dashboard" icon="chart-line">
+    Display KPIs on management dashboards for quick oversight of community finances
+  </Card>
+  
+  <Card title="Alert Systems" icon="bell">
+    Monitor `alertas` section to trigger notifications for pending reviews or delays
+  </Card>
+  
+  <Card title="Financial Reports" icon="file-invoice-dollar">
+    Use metrics for monthly/quarterly financial reporting to stakeholders
+  </Card>
+  
+  <Card title="Audit Preparation" icon="magnifying-glass-chart">
+    Provide auditors with comprehensive financial overview and status
+  </Card>
+</CardGroup>
+
+## Example: Building a Dashboard
+
+```javascript React Dashboard Example
+import { useEffect, useState } from 'react';
+
+function CommunityDashboard() {
+  const [kpis, setKpis] = useState(null);
+  
+  useEffect(() => {
+    fetch('https://api.auditoriapp.com/api/dashboard/kpis/', {
+      headers: { 'Authorization': 'Bearer YOUR_TOKEN' }
+    })
+      .then(res => res.json())
+      .then(data => setKpis(data));
+  }, []);
+  
+  if (!kpis) return <div>Loading...</div>;
+  
+  return (
+    <div className="dashboard">
+      <h1>{kpis.periodo?.nombre}</h1>
+      
+      <div className="metrics-grid">
+        <MetricCard 
+          title="Proyectos Activos"
+          value={kpis.kpis.proyectos_activos}
+          total={kpis.kpis.total_proyectos}
+        />
+        
+        <MetricCard 
+          title="Ejecución Presupuestaria"
+          value={`${kpis.kpis.porcentaje_ejecucion_fin.toFixed(1)}%`}
+          subtitle={`$${kpis.kpis.total_pagado.toLocaleString()} de $${kpis.kpis.presupuesto_total.toLocaleString()}`}
+        />
+        
+        <AlertCard
+          title="Pendientes de Revisión"
+          count={kpis.alertas.rendiciones_pendientes}
+          urgent={kpis.alertas.rendiciones_pendientes > 10}
+        />
+        
+        <AlertCard
+          title="Proyectos Atrasados"
+          count={kpis.alertas.proyectos_atrasados}
+          urgent={kpis.alertas.proyectos_atrasados > 0}
+        />
+      </div>
+      
+      <RenditionChart data={kpis.charts.rendiciones} />
+    </div>
+  );
+}
+```
+
+## Error Responses
+
+**User Without Community (400)**
+```json
+{
+  "error": "Usuario sin comunidad asignada"
+}
+```
+
+This occurs when the authenticated user is not associated with any community.
+
+## Data Freshness
+
+- All metrics are calculated in real-time when the endpoint is called
+- No caching is applied - data reflects current database state
+- For high-traffic dashboards, consider implementing client-side caching
+- Typical response time: < 500ms
+
+## Filtering and Scoping
+
+- Data is automatically filtered by the authenticated user's community
+- Only projects, renditions, and periods belonging to the user's community are included
+- The current active period is automatically detected based on current date and `activo` status
+
+## Notes
+
+- Requires authentication with a user assigned to a community
+- All monetary values are in Chilean Pesos (CLP)
+- The `porcentaje_ejecucion_fin` calculation returns 0 if `presupuesto_total` is 0
+- Projects in "cierre" (closed) or "rechazado" (rejected) status are excluded from the atrasados count
+- The endpoint is read-only (GET only)
+- Ideal for polling every 30-60 seconds on live dashboards

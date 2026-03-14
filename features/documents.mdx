@@ -1,0 +1,381 @@
+---
+title: 'Documents'
+description: 'File management and attachment system for projects and renditions'
+icon: 'file'
+---
+
+## Overview
+
+The Documents module provides centralized file management for Auditoriapp. Documents can be attached to projects, renditions, and other entities, supporting various file types including invoices, receipts, actas (assembly minutes), quotations, and progress photos.
+
+## Data Model
+
+<CodeGroup>
+```python models.py
+class Documento(models.Model):
+    fecha_subida = models.DateTimeField(auto_now_add=True)
+    proyecto = models.ForeignKey('proyectos.Proyecto', 
+                                on_delete=models.SET_NULL, 
+                                null=True, blank=True)
+    nombre = models.CharField(max_length=255)
+    tipo = models.CharField(max_length=50)
+    archivo = models.FileField(upload_to='documentos/')
+    descripcion = models.TextField(blank=True)
+
+    def __str__(self):
+        return f"Documento {self.nombre} - {self.tipo}"
+```
+</CodeGroup>
+
+## Key Fields
+
+<ResponseField name="nombre" type="string" required>
+  Friendly name for the document (e.g., "Factura Ferretería Central")
+</ResponseField>
+
+<ResponseField name="tipo" type="string" required>
+  Document category for organization and filtering
+  
+  Common types:
+  - `factura` - Invoice
+  - `boleta` - Receipt
+  - `acta` - Assembly minutes
+  - `cotizacion` - Quotation
+  - `contrato` - Contract
+  - `comprobante` - Proof of payment
+  - `foto_avance` - Progress photo
+</ResponseField>
+
+<ResponseField name="archivo" type="file" required>
+  Uploaded file stored in `documentos/` directory
+  
+  Supported formats: PDF, images (JPG, PNG), Word documents, Excel spreadsheets
+</ResponseField>
+
+<ResponseField name="proyecto" type="ForeignKey">
+  Optional link to a specific project
+</ResponseField>
+
+<ResponseField name="descripcion" type="text">
+  Additional context or notes about the document
+</ResponseField>
+
+<ResponseField name="fecha_subida" type="datetime">
+  Automatically recorded upload timestamp
+</ResponseField>
+
+## Document Types
+
+### Project Documents
+
+Documents linked to project formulation and governance:
+
+<AccordionGroup>
+  <Accordion title="Acta de Asamblea" icon="file-signature">
+    Assembly minutes showing community approval and quorum for the project.
+  </Accordion>
+  
+  <Accordion title="Cotizaciones" icon="file-invoice">
+    Price quotations from suppliers used for budget estimation.
+  </Accordion>
+  
+  <Accordion title="Planos" icon="drafting-compass">
+    Technical drawings or blueprints for construction projects.
+  </Accordion>
+  
+  <Accordion title="Contratos" icon="file-contract">
+    Signed contracts with suppliers or contractors.
+  </Accordion>
+</AccordionGroup>
+
+### Rendition Documents
+
+Supporting documentation for expense reports:
+
+<AccordionGroup>
+  <Accordion title="Facturas" icon="receipt">
+    Official tax invoices from registered suppliers.
+  </Accordion>
+  
+  <Accordion title="Boletas" icon="file-invoice">
+    Simplified receipts for smaller purchases.
+  </Accordion>
+  
+  <Accordion title="Comprobantes de Pago" icon="money-check">
+    Bank transfer receipts or payment confirmations.
+  </Accordion>
+  
+  <Accordion title="Guías de Despacho" icon="truck">
+    Delivery notes proving receipt of goods.
+  </Accordion>
+</AccordionGroup>
+
+## Relationships
+
+### Project Association
+
+Documents can be directly linked to projects:
+
+```python
+proyecto = models.ForeignKey('proyectos.Proyecto', 
+                            on_delete=models.SET_NULL, 
+                            null=True, blank=True)
+```
+
+### Rendition Association
+
+Renditions use a many-to-many relationship:
+
+```python
+# In Rendicion model
+documentos_adjuntos = models.ManyToManyField('documentos.Documento', 
+                                             related_name='rendiciones_adjuntas', 
+                                             blank=True)
+```
+
+<Info>
+This allows a single document (e.g., a large invoice) to be referenced by multiple renditions if needed.
+</Info>
+
+## User Workflows
+
+### Upload Document to Project
+
+<Steps>
+  <Step title="Navigate to Project">
+    User opens the project detail page in the UI.
+  </Step>
+  
+  <Step title="Select File">
+    Choose file from local system (e.g., PDF invoice).
+  </Step>
+  
+  <Step title="Specify Metadata">
+    ```json
+    {
+      "nombre": "Cotización Materiales Eléctricos",
+      "tipo": "cotizacion",
+      "proyecto": 5,
+      "descripcion": "Cotización para instalación eléctrica fase 1"
+    }
+    ```
+  </Step>
+  
+  <Step title="Upload">
+    POST request with multipart/form-data to `/api/documentos/`
+  </Step>
+  
+  <Step title="Confirm">
+    Document appears in project's document list.
+  </Step>
+</Steps>
+
+### Attach Document to Rendition
+
+<Steps>
+  <Step title="Upload Document">
+    First, upload the document (e.g., invoice) as shown above.
+  </Step>
+  
+  <Step title="Create Rendition">
+    When creating the rendition, reference the document ID:
+    ```json
+    {
+      "proyecto": 5,
+      "monto_rendido": 1500000.00,
+      "documentos_adjuntos": [12, 13, 14]
+    }
+    ```
+  </Step>
+  
+  <Step title="Review">
+    CPA can now access all attached documents during rendition review.
+  </Step>
+</Steps>
+
+### Search and Filter
+
+<Steps>
+  <Step title="Filter by Project">
+    `GET /api/documentos/?proyecto=5`
+  </Step>
+  
+  <Step title="Filter by Type">
+    `GET /api/documentos/?tipo=factura`
+  </Step>
+  
+  <Step title="Search by Name">
+    `GET /api/documentos/?search=ferreteria`
+  </Step>
+</Steps>
+
+## API Endpoints
+
+<CardGroup cols={2}>
+  <Card title="List Documents" icon="list">
+    `GET /api/documentos/`
+    
+    Returns documents accessible to user's community
+  </Card>
+  
+  <Card title="Upload Document" icon="upload">
+    `POST /api/documentos/`
+    
+    Upload new file with metadata
+  </Card>
+  
+  <Card title="Get Document" icon="file-arrow-down">
+    `GET /api/documentos/{id}/`
+    
+    Retrieve document details and file URL
+  </Card>
+  
+  <Card title="Delete Document" icon="trash">
+    `DELETE /api/documentos/{id}/`
+    
+    Remove document (soft delete recommended)
+  </Card>
+</CardGroup>
+
+### Example: Upload Document
+
+```bash cURL Request
+curl -X POST https://api.auditoriapp.com/api/documentos/ \
+  -H "Authorization: Bearer {token}" \
+  -F "archivo=@invoice.pdf" \
+  -F "nombre=Factura Materiales Construcción" \
+  -F "tipo=factura" \
+  -F "proyecto=5" \
+  -F "descripcion=Factura por materiales para obra civil"
+```
+
+```json Response
+{
+  "id": 23,
+  "nombre": "Factura Materiales Construcción",
+  "tipo": "factura",
+  "archivo": "/media/documentos/invoice_2024_03_14.pdf",
+  "proyecto": 5,
+  "descripcion": "Factura por materiales para obra civil",
+  "fecha_subida": "2024-03-14T15:30:00Z"
+}
+```
+
+## File Storage
+
+### Storage Location
+
+```python
+archivo = models.FileField(upload_to='documentos/')
+```
+
+Files are stored in the `documentos/` directory within the media root.
+
+<Warning>
+Ensure your media storage has sufficient capacity and backup policies for document retention.
+</Warning>
+
+### File Security
+
+<CardGroup cols={2}>
+  <Card title="Authentication Required" icon="lock">
+    All document endpoints require authentication.
+  </Card>
+  
+  <Card title="Community Isolation" icon="shield">
+    Users can only access documents from their own community.
+  </Card>
+  
+  <Card title="Access Logging" icon="clipboard-list">
+    Consider implementing access logs for audit compliance.
+  </Card>
+  
+  <Card title="Encryption" icon="key">
+    Use HTTPS and consider encrypting sensitive documents at rest.
+  </Card>
+</CardGroup>
+
+## Document Lifecycle
+
+<Steps>
+  <Step title="Upload" icon="cloud-arrow-up">
+    User uploads document during project formulation or rendition creation.
+  </Step>
+  
+  <Step title="Association" icon="link">
+    Document is linked to project and/or renditions.
+  </Step>
+  
+  <Step title="Review" icon="magnifying-glass">
+    CPA and auditors access documents during approval workflows.
+  </Step>
+  
+  <Step title="Archival" icon="box-archive">
+    After project closure, documents remain for historical/audit purposes.
+  </Step>
+  
+  <Step title="Retention" icon="calendar-clock">
+    Follow legal retention requirements (typically 5-7 years for financial docs).
+  </Step>
+</Steps>
+
+## Integration Points
+
+### Project Formulation
+
+Documents replace direct file fields on projects:
+
+```python
+# Old approach (deprecated)
+class Proyecto(models.Model):
+    acta = models.FileField(upload_to='actas/')  # Don't use
+    
+# New approach (recommended)
+class Proyecto(models.Model):
+    # Access via reverse relation
+    # proyecto.documento_set.filter(tipo='acta')
+```
+
+<Tip>
+Use the Documents module instead of adding file fields to every model. This provides better organization and reusability.
+</Tip>
+
+### Rendition Validation
+
+CPAs check that renditions have proper documentation:
+
+```python
+rendicion = Rendicion.objects.get(id=45)
+has_invoice = rendicion.documentos_adjuntos.filter(tipo='factura').exists()
+
+if not has_invoice:
+    # Reject or mark as observado
+    rendicion.estado = 'observado'
+    rendicion.observacion = 'Falta adjuntar factura'
+```
+
+## Best Practices
+
+<CardGroup cols={2}>
+  <Card title="Descriptive Names" icon="tag">
+    Use clear, searchable document names (include date, supplier, amount).
+  </Card>
+  
+  <Card title="Correct Types" icon="folder-tree">
+    Always set the correct `tipo` for proper filtering and organization.
+  </Card>
+  
+  <Card title="Add Descriptions" icon="pen-to-square">
+    Provide context in the `descripcion` field for future reference.
+  </Card>
+  
+  <Card title="Upload Early" icon="clock">
+    Upload documents during project creation, not at the last minute.
+  </Card>
+</CardGroup>
+
+## Related Features
+
+- [Projects](/features/projects) - Main document consumer
+- [Renditions](/features/renditions) - Require supporting documents
+- [Reports](/features/reports) - May generate downloadable documents

@@ -1,0 +1,183 @@
+---
+title: 'Create Project'
+openapi: 'POST /api/proyectos'
+---
+
+<RequestExample>
+```bash cURL
+curl -X POST https://api.auditoriapp.com/api/proyectos/ \
+  -H "Authorization: Bearer YOUR_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "nombre": "Nuevo Proyecto Comunitario",
+    "descripcion": "Construcción de área recreativa",
+    "comunidad": 5,
+    "periodo": 2,
+    "fecha_inicio": "2024-05-01",
+    "fecha_fin": "2024-11-30",
+    "presupuesto_total": "20000000.00",
+    "objetivos": "Crear espacios para actividades deportivas",
+    "justificacion": "La comunidad carece de áreas recreativas",
+    "beneficiarios_estimados": 600,
+    "quorum_asamblea": 45,
+    "documentos_ids": [12, 13, 14]
+  }'
+```
+
+```python Python
+import requests
+
+data = {
+    "nombre": "Nuevo Proyecto Comunitario",
+    "descripcion": "Construcción de área recreativa",
+    "comunidad": 5,
+    "periodo": 2,
+    "fecha_inicio": "2024-05-01",
+    "fecha_fin": "2024-11-30",
+    "presupuesto_total": "20000000.00",
+    "objetivos": "Crear espacios para actividades deportivas",
+    "justificacion": "La comunidad carece de áreas recreativas",
+    "beneficiarios_estimados": 600,
+    "quorum_asamblea": 45,
+    "documentos_ids": [12, 13, 14]
+}
+
+response = requests.post(
+    "https://api.auditoriapp.com/api/proyectos/",
+    headers={
+        "Authorization": "Bearer YOUR_TOKEN",
+        "Content-Type": "application/json"
+    },
+    json=data
+)
+print(response.json())
+```
+</RequestExample>
+
+<ResponseExample>
+```json 201 Created
+{
+  "id": 15,
+  "nombre": "Nuevo Proyecto Comunitario",
+  "descripcion": "Construcción de área recreativa",
+  "comunidad": 5,
+  "periodo": 2,
+  "fecha_inicio": "2024-05-01",
+  "fecha_fin": "2024-11-30",
+  "presupuesto_total": "20000000.00",
+  "estado": "borrador",
+  "total_rendido": "0.00",
+  "estado_rendicion": "Pendiente",
+  "objetivos": "Crear espacios para actividades deportivas",
+  "justificacion": "La comunidad carece de áreas recreativas",
+  "beneficiarios_estimados": 600,
+  "quorum_asamblea": 45,
+  "firma_presidente": false,
+  "fecha_firma_presidente": null,
+  "acta_url": "https://api.auditoriapp.com/media/documentos/acta_12.pdf",
+  "cotizaciones_urls": [
+    "https://api.auditoriapp.com/media/documentos/cot_13.pdf",
+    "https://api.auditoriapp.com/media/documentos/cot_14.pdf"
+  ],
+  "elegido_url": null,
+  "ultimo_avance_fisico": 0
+}
+```
+
+```json 400 Bad Request
+{
+  "quorum_asamblea": [
+    "El quórum de la asamblea debe ser mayor a 0."
+  ]
+}
+```
+</ResponseExample>
+
+## Endpoint
+
+```
+POST /api/proyectos/
+```
+
+Creates a new project. Projects are automatically created in `borrador` (draft) state.
+
+## Authentication
+
+Requires a valid Bearer token. If the user has role `Admin Comunidad`, the project is automatically associated with their community.
+
+## Request Body
+
+### Required Fields
+
+<ParamField body="nombre" type="string" required>
+  Project name (max 255 characters)
+</ParamField>
+
+<ParamField body="comunidad" type="integer" required>
+  ID of the community (auto-assigned for Admin Comunidad users)
+</ParamField>
+
+<ParamField body="periodo" type="integer" required>
+  ID of the period
+</ParamField>
+
+<ParamField body="quorum_asamblea" type="integer" required>
+  Number of assembly attendees. Must be greater than 0.
+</ParamField>
+
+### Optional Fields
+
+<ParamField body="descripcion" type="string" default="''">
+  Detailed project description
+</ParamField>
+
+<ParamField body="fecha_inicio" type="date">
+  Project start date (YYYY-MM-DD format)
+</ParamField>
+
+<ParamField body="fecha_fin" type="date">
+  Project end date (YYYY-MM-DD format)
+</ParamField>
+
+<ParamField body="presupuesto_total" type="decimal" default="0">
+  Total budget (up to 12 digits, 2 decimal places)
+</ParamField>
+
+<ParamField body="objetivos" type="string" default="''">
+  Main project objectives
+</ParamField>
+
+<ParamField body="justificacion" type="string" default="''">
+  Justification for the project
+</ParamField>
+
+<ParamField body="beneficiarios_estimados" type="integer" default="0">
+  Estimated number of beneficiaries
+</ParamField>
+
+<ParamField body="documentos_ids" type="array">
+  Array of document IDs to associate with the project. Documents should be uploaded first using the Documents API, then linked here. Should include at least one "Acta" (meeting minutes) document.
+</ParamField>
+
+## Document Upload Flow
+
+Auditoriapp uses an "Upload First" pattern for project documents:
+
+1. Upload documents using the Documents API
+2. Receive document IDs from the upload response
+3. Include those IDs in `documentos_ids` when creating the project
+4. The API will link the documents to the project
+
+<Info>
+  The `estado` field is read-only and automatically set to `borrador` on creation. Use the [workflow endpoint](/api/projects/workflow) to change project states.
+</Info>
+
+## Response Fields
+
+Returns the created project with all fields. See [List Projects](/api/projects/list) for field descriptions.
+
+## Validation Rules
+
+- `quorum_asamblea` must be greater than 0
+- Projects are created with `estado = "borrador"`
+- `fecha_firma_presidente` is automatically managed and cannot be set manually

@@ -1,0 +1,235 @@
+---
+title: 'Project Workflow'
+openapi: 'POST /api/proyectos/{id}/cambiar_estado'
+---
+
+<RequestExample>
+```bash cURL
+curl -X POST https://api.auditoriapp.com/api/proyectos/15/cambiar_estado/ \
+  -H "Authorization: Bearer YOUR_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "nuevo_estado": "revision_interna",
+    "comentario": "Proyecto listo para revisión interna"
+  }'
+```
+
+```python Python
+import requests
+
+data = {
+    "nuevo_estado": "revision_interna",
+    "comentario": "Proyecto listo para revisión interna"
+}
+
+response = requests.post(
+    "https://api.auditoriapp.com/api/proyectos/15/cambiar_estado/",
+    headers={
+        "Authorization": "Bearer YOUR_TOKEN",
+        "Content-Type": "application/json"
+    },
+    json=data
+)
+print(response.json())
+```
+</RequestExample>
+
+<ResponseExample>
+```json 200 Success
+{
+  "message": "Estado cambiado a revision_interna",
+  "estado_anterior": "borrador",
+  "estado_nuevo": "revision_interna"
+}
+```
+
+```json 400 Bad Request
+{
+  "error": "Debe proporcionar un nuevo estado"
+}
+```
+
+```json 403 Forbidden
+{
+  "error": "Solo el CPA puede aprobar proyectos"
+}
+```
+</ResponseExample>
+
+## Endpoint
+
+```
+POST /api/proyectos/{id}/cambiar_estado/
+```
+
+Changes the state of a project according to the workflow rules. This is a custom action endpoint that enforces state transition rules and role-based permissions.
+
+## Authentication
+
+Requires a valid Bearer token. Different transitions require different user roles.
+
+## Path Parameters
+
+<ParamField path="id" type="integer" required>
+  The ID of the project to update
+</ParamField>
+
+## Request Body
+
+<ParamField body="nuevo_estado" type="string" required>
+  The new state to transition to. Possible values:
+  - `revision_interna`: Internal Review
+  - `revision_cpa`: CPA Review
+  - `observaciones`: With Observations
+  - `aprobado`: Approved
+</ParamField>
+
+<ParamField body="comentario" type="string" default="''">
+  Optional comment explaining the state change. This is saved in the project's state history.
+</ParamField>
+
+## Workflow States
+
+Projects flow through the following states:
+
+```mermaid
+graph LR
+    A[borrador] --> B[revision_interna]
+    B --> C[revision_cpa]
+    C --> D[aprobado]
+    C --> E[observaciones]
+    E --> B
+    D --> F[ejecucion]
+    F --> G[cierre]
+```
+
+### State Descriptions
+
+<ResponseField name="borrador" type="state">
+  **Draft** - Initial state when a project is created. Editable by community administrators.
+</ResponseField>
+
+<ResponseField name="revision_interna" type="state">
+  **Internal Review** - Project is being reviewed internally by the community (Presidente or Directorio).
+</ResponseField>
+
+<ResponseField name="revision_cpa" type="state">
+  **CPA Review** - Project has been submitted to the CPA (Consejo de Pueblos Atacameños) for approval.
+</ResponseField>
+
+<ResponseField name="observaciones" type="state">
+  **With Observations** - CPA has returned the project with observations that need to be addressed.
+</ResponseField>
+
+<ResponseField name="aprobado" type="state">
+  **Approved** - Project has been approved by the CPA and can proceed to execution.
+</ResponseField>
+
+<ResponseField name="ejecucion" type="state">
+  **In Execution** - Project is being executed. Progress reports can be submitted.
+</ResponseField>
+
+<ResponseField name="cierre" type="state">
+  **Closure** - Project has been completed and closed.
+</ResponseField>
+
+## Transition Rules
+
+### Draft → Internal Review
+
+```json
+{
+  "nuevo_estado": "revision_interna"
+}
+```
+
+**Requirements:**
+- Current state must be `borrador` or `observaciones`
+- No special role required
+
+### Internal Review → CPA Review
+
+```json
+{
+  "nuevo_estado": "revision_cpa"
+}
+```
+
+**Requirements:**
+- Current state must be `revision_interna`
+- User role must be `presidente`, `directorio`, or `admin`
+
+### CPA Review → Approved
+
+```json
+{
+  "nuevo_estado": "aprobado"
+}
+```
+
+**Requirements:**
+- Current state must be `revision_cpa`
+- User role must be `cpa`
+
+### CPA Review → Observations
+
+```json
+{
+  "nuevo_estado": "observaciones"
+}
+```
+
+**Requirements:**
+- User role must be `cpa`
+- Can be transitioned from any state by CPA
+
+## State History
+
+Every state change is recorded in the `HistorialEstado` model with:
+
+- Previous state
+- New state
+- User who made the change
+- Timestamp
+- Optional comment
+
+<Info>
+  State history can be retrieved through the project detail endpoint or by accessing the `historial` related field.
+</Info>
+
+## Response Fields
+
+<ResponseField name="message" type="string">
+  Confirmation message with the new state
+</ResponseField>
+
+<ResponseField name="estado_anterior" type="string">
+  The state the project was in before the change
+</ResponseField>
+
+<ResponseField name="estado_nuevo" type="string">
+  The new state the project is now in
+</ResponseField>
+
+## Error Codes
+
+<ResponseField name="400" type="error">
+  Bad Request - Invalid transition or missing required field
+  
+  Common reasons:
+  - `nuevo_estado` not provided
+  - Invalid state transition (e.g., trying to go from `borrador` directly to `aprobado`)
+</ResponseField>
+
+<ResponseField name="403" type="error">
+  Forbidden - User doesn't have permission for this transition
+  
+  Common reasons:
+  - Only CPA can approve projects
+  - Only Presidente or Directorio can send to CPA review
+  - Only CPA can issue observations
+</ResponseField>
+
+<ResponseField name="404" type="error">
+  Not Found - Project doesn't exist or user doesn't have access to it
+</ResponseField>

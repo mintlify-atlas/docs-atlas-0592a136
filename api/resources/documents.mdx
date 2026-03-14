@@ -1,0 +1,255 @@
+---
+title: 'Documents'
+description: 'Manage project documents and files in Auditoriapp'
+---
+
+## Overview
+
+The Documents API allows you to upload, retrieve, update, and delete project documents. Documents can be associated with projects and include metadata such as type, description, and upload date.
+
+## Endpoints
+
+### List Documents
+
+<api method="GET" endpoint="/api/documentos/" auth="required">
+  Retrieve a list of all documents.
+</api>
+
+**Response**
+
+<ResponseField name="id" type="integer">
+  Unique identifier for the document
+</ResponseField>
+
+<ResponseField name="nombre" type="string">
+  Document name
+</ResponseField>
+
+<ResponseField name="tipo" type="string">
+  Document type (e.g., contract, invoice, report)
+</ResponseField>
+
+<ResponseField name="archivo" type="string">
+  URL to the uploaded file
+</ResponseField>
+
+<ResponseField name="descripcion" type="string">
+  Optional document description
+</ResponseField>
+
+<ResponseField name="proyecto" type="integer" nullable>
+  ID of the associated project (nullable)
+</ResponseField>
+
+<ResponseField name="fecha_subida" type="datetime">
+  Timestamp when the document was uploaded (auto-generated)
+</ResponseField>
+
+**Example Response**
+
+```json
+[
+  {
+    "id": 1,
+    "nombre": "Informe Anual 2024",
+    "tipo": "reporte",
+    "archivo": "/media/documentos/informe_2024.pdf",
+    "descripcion": "Informe anual de actividades",
+    "proyecto": 5,
+    "fecha_subida": "2024-01-15T10:30:00Z"
+  },
+  {
+    "id": 2,
+    "nombre": "Contrato Servicios",
+    "tipo": "contrato",
+    "archivo": "/media/documentos/contrato_servicios.pdf",
+    "descripcion": "Contrato de prestación de servicios",
+    "proyecto": null,
+    "fecha_subida": "2024-02-20T14:45:00Z"
+  }
+]
+```
+
+### Create Document
+
+<api method="POST" endpoint="/api/documentos/" auth="required">
+  Upload a new document.
+</api>
+
+**Request Body**
+
+<ParamField body="nombre" type="string" required>
+  Document name (max 255 characters)
+</ParamField>
+
+<ParamField body="tipo" type="string" required>
+  Document type (max 50 characters)
+</ParamField>
+
+<ParamField body="archivo" type="file" required>
+  File to upload
+</ParamField>
+
+<ParamField body="descripcion" type="string">
+  Optional description of the document
+</ParamField>
+
+<ParamField body="proyecto" type="integer">
+  ID of the associated project (optional)
+</ParamField>
+
+**Example Request**
+
+```json
+{
+  "nombre": "Factura Marzo 2024",
+  "tipo": "factura",
+  "archivo": "<file_data>",
+  "descripcion": "Factura de servicios del mes de marzo",
+  "proyecto": 3
+}
+```
+
+**Example Response**
+
+```json
+{
+  "id": 3,
+  "nombre": "Factura Marzo 2024",
+  "tipo": "factura",
+  "archivo": "/media/documentos/factura_marzo_2024.pdf",
+  "descripcion": "Factura de servicios del mes de marzo",
+  "proyecto": 3,
+  "fecha_subida": "2024-03-01T09:15:00Z"
+}
+```
+
+### Retrieve Document
+
+<api method="GET" endpoint="/api/documentos/{id}/" auth="required">
+  Retrieve a specific document by ID.
+</api>
+
+**Path Parameters**
+
+<ParamField path="id" type="integer" required>
+  The ID of the document to retrieve
+</ParamField>
+
+**Example Response**
+
+```json
+{
+  "id": 1,
+  "nombre": "Informe Anual 2024",
+  "tipo": "reporte",
+  "archivo": "/media/documentos/informe_2024.pdf",
+  "descripcion": "Informe anual de actividades",
+  "proyecto": 5,
+  "fecha_subida": "2024-01-15T10:30:00Z"
+}
+```
+
+### Update Document
+
+<api method="PUT" endpoint="/api/documentos/{id}/" auth="required">
+  Update a document's information.
+</api>
+
+**Path Parameters**
+
+<ParamField path="id" type="integer" required>
+  The ID of the document to update
+</ParamField>
+
+**Request Body**
+
+<ParamField body="nombre" type="string" required>
+  Document name (max 255 characters)
+</ParamField>
+
+<ParamField body="tipo" type="string" required>
+  Document type (max 50 characters)
+</ParamField>
+
+<ParamField body="archivo" type="file" required>
+  File to upload
+</ParamField>
+
+<ParamField body="descripcion" type="string">
+  Optional description of the document
+</ParamField>
+
+<ParamField body="proyecto" type="integer">
+  ID of the associated project (optional)
+</ParamField>
+
+**Example Request**
+
+```json
+{
+  "nombre": "Informe Anual 2024 - Actualizado",
+  "tipo": "reporte",
+  "archivo": "/media/documentos/informe_2024.pdf",
+  "descripcion": "Informe anual de actividades - versión actualizada",
+  "proyecto": 5
+}
+```
+
+### Partial Update Document
+
+<api method="PATCH" endpoint="/api/documentos/{id}/" auth="required">
+  Partially update a document's information.
+</api>
+
+**Path Parameters**
+
+<ParamField path="id" type="integer" required>
+  The ID of the document to update
+</ParamField>
+
+**Request Body**
+
+<ParamField body="nombre" type="string">
+  Document name (max 255 characters)
+</ParamField>
+
+<ParamField body="tipo" type="string">
+  Document type (max 50 characters)
+</ParamField>
+
+<ParamField body="archivo" type="file">
+  File to upload
+</ParamField>
+
+<ParamField body="descripcion" type="string">
+  Optional description of the document
+</ParamField>
+
+<ParamField body="proyecto" type="integer">
+  ID of the associated project (optional)
+</ParamField>
+
+**Example Request**
+
+```json
+{
+  "descripcion": "Informe anual de actividades - versión final"
+}
+```
+
+### Delete Document
+
+<api method="DELETE" endpoint="/api/documentos/{id}/" auth="required">
+  Delete a document.
+</api>
+
+**Path Parameters**
+
+<ParamField path="id" type="integer" required>
+  The ID of the document to delete
+</ParamField>
+
+**Response**
+
+Returns `204 No Content` on successful deletion.

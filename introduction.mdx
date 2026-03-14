@@ -1,0 +1,301 @@
+---
+title: Introduction
+description: Overview of Auditoriapp - A multi-tenant SaaS platform for fund auditing and management
+---
+
+# Welcome to Auditoriapp
+
+Auditoriapp is a **multi-tenant SaaS platform** designed for auditing, traceability, and transparent management of project funds for multiple beneficiary organizations. The system replaces manual and opaque workflows (Excel/PDFs) with a centralized digital solution that ensures **data isolation** between communities and provides real-time monitoring tools for auditors.
+
+<Note>
+  Auditoriapp is production-ready and fully operational, offering complete financial traceability from budget allocation to expense justification.
+</Note>
+
+## Key Features
+
+Auditoriapp provides a comprehensive suite of features for managing community funds and projects:
+
+<CardGroup cols={2}>
+  <Card title="Multi-Tenant Architecture" icon="building">
+    Logical data isolation ensuring each organization accesses only their own data through ORM-level filters
+  </Card>
+  <Card title="Role-Based Access Control" icon="shield">
+    Granular permissions for Community Admins, Central Auditors, Presidents, and other roles
+  </Card>
+  <Card title="Financial Traceability" icon="money-bill-trend-up">
+    Complete flow from budget allocation (Periods) to expense justification (Renditions)
+  </Card>
+  <Card title="Real-Time Dashboards" icon="chart-line">
+    Interactive visualizations for monitoring budget execution and project progress
+  </Card>
+  <Card title="Document Management" icon="file-pdf">
+    Upload and validation system for evidence (PDFs, invoices) associated with each transaction
+  </Card>
+  <Card title="Approval Workflows" icon="clipboard-check">
+    Multi-stage approval process from draft to execution with audit trail
+  </Card>
+</CardGroup>
+
+## Architecture Overview
+
+Auditoriapp follows a modern **client-server architecture** with clear separation between frontend and backend:
+
+```mermaid
+graph TB
+    A[React Frontend] -->|REST API| B[Django Backend]
+    B -->|ORM| C[(PostgreSQL/SQLite)]
+    B -->|JWT Auth| D[Authentication]
+    B -->|Multi-Tenant Filter| E[Data Isolation]
+    A -->|Recharts| F[Data Visualization]
+```
+
+### Multi-Tenant Implementation
+
+The core of the system is its **logical multi-tenant architecture**, ensuring that each organization accesses only its own data:
+
+- **ORM-Level Filtering**: Django models include community-based filters automatically applied to all queries
+- **User Association**: Each user is linked to a specific community (`CustomUser.comunidad`)
+- **Cross-Community Access**: Auditors have special permissions to view data across all communities
+- **Data Segregation**: Projects, renditions, and all financial data are scoped to communities
+
+## Tech Stack
+
+### Backend Technologies
+
+<CardGroup cols={2}>
+  <Card title="Django 5.0.7" icon="python">
+    Core web framework providing robust ORM, admin interface, and security features
+  </Card>
+  <Card title="Django REST Framework 3.15.2" icon="code">
+    RESTful API development with serializers, viewsets, and authentication
+  </Card>
+  <Card title="PostgreSQL/MySQL Support" icon="database">
+    Production-ready database backends with SQLite for development
+  </Card>
+  <Card title="JWT Authentication" icon="key">
+    Token-based authentication using djangorestframework-simplejwt 5.3.0
+  </Card>
+</CardGroup>
+
+**Key Backend Dependencies:**
+
+```python requirements.txt
+Django==5.0.7
+djangorestframework==3.15.2
+django-cors-headers==4.3.1
+djangorestframework-simplejwt==5.3.0
+Pillow==10.4.0
+drf-spectacular==0.27.2
+openpyxl==3.1.5
+reportlab==4.2.2
+gunicorn==22.0.0
+whitenoise==6.7.0
+```
+
+### Frontend Technologies
+
+<CardGroup cols={2}>
+  <Card title="React 19.1.1" icon="react">
+    Modern UI library with hooks and functional components
+  </Card>
+  <Card title="Vite 7.1.7" icon="bolt">
+    Lightning-fast build tool and development server
+  </Card>
+  <Card title="TailwindCSS 4.1.17" icon="paintbrush">
+    Utility-first CSS framework with DaisyUI components
+  </Card>
+  <Card title="Recharts 3.5.1" icon="chart-bar">
+    Composable charting library for interactive data visualization
+  </Card>
+</CardGroup>
+
+**Key Frontend Dependencies:**
+
+```json package.json
+{
+  "dependencies": {
+    "react": "^19.1.1",
+    "react-dom": "^19.1.1",
+    "react-router-dom": "^7.9.4",
+    "recharts": "^3.5.1",
+    "tailwindcss": "^4.1.17",
+    "@tailwindcss/vite": "^4.1.17"
+  }
+}
+```
+
+## Application Structure
+
+The platform is organized into specialized Django apps, each handling a specific domain:
+
+### Backend Apps
+
+| App | Purpose |
+|-----|----------|
+| `usuarios` | User management, authentication, and role-based permissions |
+| `comunidades` | Community (tenant) management and councils |
+| `proyectos` | Project lifecycle, approval workflows, and physical progress |
+| `periodos` | Budget periods and annual fund allocation |
+| `rendiciones` | Expense rendering, document validation, and approval |
+| `socios` | Community members and beneficiaries |
+| `documentos` | File upload, storage, and document management |
+| `dashboard` | KPI aggregation and analytics |
+| `auditores` | Auditor-specific features and cross-community views |
+| `reportes` | Report generation (PDF/Excel) |
+| `finanzas` | Financial calculations and budget tracking |
+
+### Frontend Structure
+
+```
+frontend/src/
+├── components/     # Reusable UI components (Layout, Tables, Modals)
+├── pages/          # Route-based views (Dashboard, Login, Proyectos)
+├── utils/          # API services, interceptors, helpers
+├── styles/         # Global CSS and theme configurations
+└── assets/         # Images, icons, and static resources
+```
+
+## User Roles
+
+Auditoriapp implements a comprehensive role-based access control system:
+
+<Steps>
+  <Step title="Admin Consejo (Council Admin)">
+    Full system administration, period creation, and cross-community oversight
+  </Step>
+  <Step title="Admin Comunidad (Community Admin)">
+    Complete management of projects, renditions, and members within their community
+  </Step>
+  <Step title="Auditor Central (Central Auditor)">
+    Cross-community visibility for validation, approval, and financial control
+  </Step>
+  <Step title="Presidente (President)">
+    Approval authority for project submissions and assembly validations
+  </Step>
+  <Step title="ITO / Responsable">
+    Technical oversight and project execution monitoring
+  </Step>
+  <Step title="CPA Revisor">
+    Financial review and accounting validation
+  </Step>
+  <Step title="Usuario (User)">
+    Basic access to view projects and community information
+  </Step>
+</Steps>
+
+## Core Workflows
+
+### 1. Project Lifecycle
+
+```mermaid
+stateDiagram-v2
+    [*] --> Borrador
+    Borrador --> RevisionInterna: Submit
+    RevisionInterna --> RevisionCPA: Internal Approval
+    RevisionInterna --> Observaciones: Requires Changes
+    Observaciones --> RevisionInterna: Resubmit
+    RevisionCPA --> Aprobado: CPA Approval
+    RevisionCPA --> Observaciones: CPA Rejection
+    Aprobado --> Ejecucion: Start Execution
+    Ejecucion --> Cierre: Complete
+    Cierre --> [*]
+```
+
+### 2. Financial Flow
+
+<Steps>
+  <Step title="Period Creation">
+    Council Admin creates annual budget period with total allocation for each community
+  </Step>
+  <Step title="Project Proposal">
+    Community Admin submits project with objectives, budget, and supporting documents
+  </Step>
+  <Step title="Approval Process">
+    Multi-stage review by internal reviewers, CPA, and auditors
+  </Step>
+  <Step title="Budget Allocation">
+    Approved project deducts from community's available period budget
+  </Step>
+  <Step title="Expense Rendering">
+    Community submits renditions with invoices and payment evidence
+  </Step>
+  <Step title="Validation & Payment">
+    Auditor validates expenses and uploads payment vouchers
+  </Step>
+</Steps>
+
+## Security Features
+
+<CardGroup cols={2}>
+  <Card title="JWT Token Authentication" icon="lock">
+    Access tokens (60 min) and refresh tokens (7 days) with automatic rotation
+  </Card>
+  <Card title="CORS Protection" icon="shield-halved">
+    Configured origins and credential handling for cross-origin requests
+  </Card>
+  <Card title="Multi-Tenant Isolation" icon="filter">
+    Automatic filtering ensures users never access other communities' data
+  </Card>
+  <Card title="Audit Trail" icon="clock-rotate-left">
+    Complete history tracking for project state changes and approvals
+  </Card>
+</CardGroup>
+
+**JWT Configuration:**
+
+```python settings.py
+SIMPLE_JWT = {
+    'ACCESS_TOKEN_LIFETIME': timedelta(minutes=60),
+    'REFRESH_TOKEN_LIFETIME': timedelta(days=7),
+    'ROTATE_REFRESH_TOKENS': True,
+    'BLACKLIST_AFTER_ROTATION': True,
+    'ALGORITHM': 'HS256',
+}
+```
+
+## API Documentation
+
+Auditoriapp includes **drf-spectacular** for automatic OpenAPI 3.0 schema generation:
+
+- **Interactive API Docs**: Available at `/api/schema/swagger-ui/`
+- **ReDoc Interface**: Available at `/api/schema/redoc/`
+- **OpenAPI Schema**: Download from `/api/schema/`
+
+```python settings.py
+SPECTACULAR_SETTINGS = {
+    'TITLE': 'Auditoriapp API',
+    'DESCRIPTION': 'Documentation for the community management and auditing SaaS API.',
+    'VERSION': '1.0.0',
+    'SERVE_INCLUDE_SCHEMA': False,
+}
+```
+
+## Production Ready
+
+Auditoriapp is fully tested and production-ready with:
+
+<Check>Complete authentication and authorization system</Check>
+<Check>Multi-tenant data isolation at ORM level</Check>
+<Check>Full CRUD operations for all entities</Check>
+<Check>Real-time KPI dashboard with financial metrics</Check>
+<Check>Document upload and management system</Check>
+<Check>Project approval workflows with state history</Check>
+<Check>Expense rendering and validation processes</Check>
+<Check>Test data and sample users included</Check>
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Quick Start" icon="rocket" href="/quickstart">
+    Get Auditoriapp running locally in minutes
+  </Card>
+  <Card title="Installation Guide" icon="download" href="/installation">
+    Detailed setup for development environment
+  </Card>
+  <Card title="API Reference" icon="code" href="/api-reference">
+    Explore available endpoints and data models
+  </Card>
+  <Card title="Deployment" icon="server" href="/deployment">
+    Deploy to production with cPanel or cloud providers
+  </Card>
+</CardGroup>

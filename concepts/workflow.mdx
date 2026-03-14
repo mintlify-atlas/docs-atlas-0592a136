@@ -1,0 +1,397 @@
+---
+title: Workflow
+description: Project lifecycle states and state transition rules
+---
+
+## Overview
+
+Projects in Auditoriapp follow a structured workflow with seven distinct states, from initial draft to final closure. Each state transition is governed by role-based permissions and business rules to ensure proper oversight and compliance.
+
+## Workflow States
+
+The complete project lifecycle is defined in `proyectos/models.py`:
+
+```python
+ESTADO_CHOICES = [
+    ('borrador', 'Borrador'),
+    ('revision_interna', 'En Revisión Interna'),
+    ('revision_cpa', 'En Revisión CPA'),
+    ('observaciones', 'Con Observaciones'),
+    ('aprobado', 'Aprobado'),
+    ('ejecucion', 'En Ejecución'),
+    ('cierre', 'Cierre'),
+]
+
+class Proyecto(models.Model):
+    # ... other fields
+    estado = models.CharField(max_length=50, choices=ESTADO_CHOICES, default='borrador')
+```
+
+## State Definitions
+
+<Steps>
+  <Step title="Borrador (Draft)">
+    **Initial state** where projects are created and edited.
+    
+    - Community members can add project details
+    - Upload supporting documents (actas, cotizaciones)
+    - Define objectives, budget, and beneficiaries
+    - No external oversight required
+    
+    **Next states**: `revision_interna`
+  </Step>
+  
+  <Step title="Revisión Interna (Internal Review)">
+    Project undergoes **internal community review**.
+    
+    - Community board validates completeness
+    - Checks for required documentation
+    - Verifies alignment with community goals
+    - President or Directorio can send to CPA
+    
+    **Next states**: `revision_cpa`, `borrador` (if issues found)
+  </Step>
+  
+  <Step title="Revisión CPA (CPA Review)">
+    Project is under **external CPA audit**.
+    
+    - Certified Public Accountant reviews financial aspects
+    - Validates budget allocations
+    - Ensures compliance with regulations
+    - CPA can approve or issue observations
+    
+    **Next states**: `aprobado`, `observaciones`
+  </Step>
+  
+  <Step title="Observaciones (With Observations)">
+    **CPA has requested corrections** before approval.
+    
+    - Community must address CPA feedback
+    - Make required modifications
+    - Resubmit for review
+    - Can return to draft for major changes
+    
+    **Next states**: `revision_interna`, `borrador`
+  </Step>
+  
+  <Step title="Aprobado (Approved)">
+    Project has **passed CPA review** and is ready for execution.
+    
+    - All stakeholders have signed off
+    - Budget is locked
+    - Execution can begin
+    - Funds can be disbursed
+    
+    **Next states**: `ejecucion`
+  </Step>
+  
+  <Step title="Ejecución (In Execution)">
+    Project is **actively being implemented**.
+    
+    - ITO reports physical progress
+    - Financial expenditures are tracked
+    - Progress photos and reports uploaded
+    - Beneficiaries receive services
+    
+    **Next states**: `cierre`
+  </Step>
+  
+  <Step title="Cierre (Closure)">
+    Project has been **completed and closed**.
+    
+    - Final reports submitted
+    - All funds accounted for
+    - Impact metrics documented
+    - Historical record maintained
+    
+    **Terminal state** - no further transitions
+  </Step>
+</Steps>
+
+## State Transition Logic
+
+State changes are managed through the `cambiar_estado` action in `proyectos/views.py`:
+
+```python
+@action(detail=True, methods=['post'])
+def cambiar_estado(self, request, pk=None):
+    proyecto = self.get_object()
+    nuevo_estado = request.data.get('nuevo_estado')
+    comentario = request.data.get('comentario', '')
+
+    if not nuevo_estado:
+        return Response(
+            {'error': 'Debe proporcionar un nuevo estado'}, 
+            status=status.HTTP_400_BAD_REQUEST
+        )
+    
+    # Transition rules enforced here...
+```
+
+## Transition Rules
+
+### Rule 1: CPA-Only Approval
+
+**Only CPAs can approve projects**, and only from CPA review state:
+
+```python
+if nuevo_estado == 'aprobado':
+    if request.user.rol != 'cpa':
+        return Response(
+            {'error': 'Solo el CPA puede aprobar proyectos'}, 
+            status=status.HTTP_403_FORBIDDEN
+        )
+    if proyecto.estado != 'revision_cpa':
+        return Response(
+            {'error': 'El proyecto debe estar en revisión por el CPA para ser aprobado'}, 
+            status=status.HTTP_400_BAD_REQUEST
+        )
+```
+
+### Rule 2: Internal Review Access
+
+Projects can enter internal review from **draft or observations**:
+
+```python
+if nuevo_estado == 'revision_interna':
+    if proyecto.estado != 'borrador' and proyecto.estado != 'observaciones':
+        return Response(
+            {'error': 'Transición no válida'}, 
+            status=status.HTTP_400_BAD_REQUEST
+        )
+```
+
+### Rule 3: CPA Review Authorization
+
+**Only President or Directorio** can send projects to CPA:
+
+```python
+if nuevo_estado == 'revision_cpa':
+    if request.user.rol not in ['presidente', 'directorio', 'admin']:
+        return Response(
+            {'error': 'Solo Presidente o Directorio pueden enviar a CPA'}, 
+            status=status.HTTP_403_FORBIDDEN
+        )
+    if proyecto.estado != 'revision_interna':
+        return Response(
+            {'error': 'El proyecto debe haber pasado la revisión interna'}, 
+            status=status.HTTP_400_BAD_REQUEST
+        )
+```
+
+### Rule 4: CPA Issues Observations
+
+**Only CPA can issue observations**:
+
+```python
+if nuevo_estado == 'observaciones':
+    if request.user.rol != 'cpa':
+        return Response(
+            {'error': 'Solo el CPA puede emitir observaciones'}, 
+            status=status.HTTP_403_FORBIDDEN
+        )
+```
+
+## State History Tracking
+
+Every state transition is recorded in the `HistorialEstado` model:
+
+```python
+class HistorialEstado(models.Model):
+    proyecto = models.ForeignKey(Proyecto, on_delete=models.CASCADE, related_name='historial')
+    estado_anterior = models.CharField(max_length=50, choices=ESTADO_CHOICES, null=True, blank=True)
+    estado_nuevo = models.CharField(max_length=50, choices=ESTADO_CHOICES)
+    usuario = models.ForeignKey('usuarios.CustomUser', on_delete=models.SET_NULL, null=True)
+    fecha = models.DateTimeField(auto_now_add=True)
+    comentario = models.TextField(blank=True)
+
+    def __str__(self):
+        return f"{self.proyecto.nombre}: {self.estado_anterior} -> {self.estado_nuevo}"
+```
+
+### Creating History Records
+
+After validating a state change, a history record is created:
+
+```python
+# Update State
+estado_anterior = proyecto.estado
+proyecto.estado = nuevo_estado
+proyecto.save()
+
+# Save History
+HistorialEstado.objects.create(
+    proyecto=proyecto,
+    estado_anterior=estado_anterior,
+    estado_nuevo=nuevo_estado,
+    usuario=request.user,
+    comentario=comentario
+)
+
+return Response({
+    'message': f'Estado cambiado a {nuevo_estado}',
+    'estado_anterior': estado_anterior,
+    'estado_nuevo': nuevo_estado
+})
+```
+
+<Info>
+  History records are immutable and provide a complete audit trail for compliance and debugging.
+</Info>
+
+## Workflow Diagram
+
+```mermaid
+graph TD
+    A[Borrador] --> B[Revisión Interna]
+    B --> C[Revisión CPA]
+    C --> D[Aprobado]
+    C --> E[Observaciones]
+    E --> B
+    E --> A
+    D --> F[Ejecución]
+    F --> G[Cierre]
+    
+    style A fill:#e3f2fd
+    style B fill:#fff3e0
+    style C fill:#fce4ec
+    style D fill:#e8f5e9
+    style E fill:#ffebee
+    style F fill:#f3e5f5
+    style G fill:#eceff1
+```
+
+## Physical Progress Reporting
+
+During the execution phase, ITOs report physical progress:
+
+```python
+class ReporteAvance(models.Model):
+    proyecto = models.ForeignKey(Proyecto, on_delete=models.CASCADE, related_name='reportes_avance')
+    autor = models.ForeignKey('usuarios.CustomUser', on_delete=models.SET_NULL, null=True)
+    fecha_reporte = models.DateField(auto_now_add=True)
+    
+    porcentaje_avance = models.PositiveIntegerField(help_text="Porcentaje de avance físico (0-100)")
+    observaciones = models.TextField()
+    foto_avance = models.ImageField(upload_to='avances/', null=True, blank=True)
+
+    def __str__(self):
+        return f"Avance {self.porcentaje_avance}% - {self.proyecto.nombre}"
+```
+
+### Progress Reporting Permissions
+
+```python
+class ReporteAvanceViewSet(viewsets.ModelViewSet):
+    serializer_class = ReporteAvanceSerializer
+    permission_classes = [IsAuthenticated]
+    
+    def perform_create(self, serializer):
+        # Validate Role (Only ITO or Admin)
+        if self.request.user.rol not in ['ito', 'admin']:
+            raise serializers.ValidationError(
+                "Solo el ITO o Admin pueden reportar avance físico."
+            )
+        
+        serializer.save(autor=self.request.user)
+```
+
+## API Example: Change Project State
+
+### Request
+
+```bash
+POST /api/proyectos/{id}/cambiar_estado/
+Authorization: Bearer eyJ0eXAiOiJKV1Qi...
+Content-Type: application/json
+
+{
+  "nuevo_estado": "aprobado",
+  "comentario": "Proyecto aprobado tras revisión financiera. Presupuesto validado."
+}
+```
+
+### Success Response
+
+```json
+{
+  "message": "Estado cambiado a aprobado",
+  "estado_anterior": "revision_cpa",
+  "estado_nuevo": "aprobado"
+}
+```
+
+### Error Response (Insufficient Permissions)
+
+```json
+{
+  "error": "Solo el CPA puede aprobar proyectos"
+}
+```
+Status: `403 Forbidden`
+
+### Error Response (Invalid Transition)
+
+```json
+{
+  "error": "El proyecto debe estar en revisión por el CPA para ser aprobado"
+}
+```
+Status: `400 Bad Request`
+
+## Governance Integration
+
+Projects include governance fields for validation:
+
+```python
+class Proyecto(models.Model):
+    # ... other fields
+    
+    # Ficha de Proyecto
+    objetivos = models.TextField(help_text="Objetivos principales del proyecto", blank=True)
+    justificacion = models.TextField(help_text="Por qué es necesario este proyecto", blank=True)
+    beneficiarios_estimados = models.PositiveIntegerField(help_text="Número de personas beneficiadas", default=0)
+
+    # Gobernanza (Validación Asamblea)
+    quorum_asamblea = models.PositiveIntegerField(help_text="Número de asistentes en el Acta", default=0)
+    
+    # Firma del Presidente (Representante Legal)
+    firma_presidente = models.BooleanField(default=False, help_text="Aprobación digital simple del Presidente")
+    fecha_firma_presidente = models.DateTimeField(null=True, blank=True)
+```
+
+<Warning>
+  Projects should not advance to CPA review without proper governance validation (quorum, signatures, supporting documents).
+</Warning>
+
+## Best Practices
+
+<CardGroup cols={2}>
+  <Card title="Validate Before Transition" icon="clipboard-check">
+    Always check that required fields are complete before allowing state transitions.
+  </Card>
+  
+  <Card title="Provide Detailed Comments" icon="message">
+    Include meaningful comments when changing states to create a clear audit trail.
+  </Card>
+  
+  <Card title="Monitor Stuck Projects" icon="hourglass">
+    Track projects that remain in review states for extended periods and send reminders.
+  </Card>
+  
+  <Card title="Preserve History" icon="database">
+    Never delete history records. They are essential for compliance and auditing.
+  </Card>
+</CardGroup>
+
+## Related Documentation
+
+<CardGroup cols={2}>
+  <Card title="Roles & Permissions" href="/concepts/roles-permissions" icon="users">
+    See which roles can perform each state transition
+  </Card>
+  
+  <Card title="Multi-Tenancy" href="/concepts/multi-tenancy" icon="building">
+    Learn how workflows are isolated by community
+  </Card>
+</CardGroup>

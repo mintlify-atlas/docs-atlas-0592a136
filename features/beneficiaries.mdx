@@ -1,0 +1,389 @@
+---
+title: 'Beneficiaries'
+description: 'Track individuals and entities who benefit from community projects'
+icon: 'hands-holding-heart'
+---
+
+## Overview
+
+The Beneficiaries (Beneficiarios) module tracks individuals, families, or entities that benefit from community projects. This helps measure social impact and maintain records for reporting and compliance purposes.
+
+## Data Model
+
+<CodeGroup>
+```python models.py
+class Beneficiario(models.Model):
+    comunidad = models.ForeignKey('comunidades.Comunidad', 
+                                  on_delete=models.CASCADE)
+    nombre = models.CharField(max_length=255)
+    rut = models.CharField(max_length=12)
+    tipo = models.CharField(max_length=50, default='general')
+
+    def __str__(self):
+        return self.nombre
+```
+</CodeGroup>
+
+## Key Fields
+
+<ResponseField name="nombre" type="string" required>
+  Full name of the beneficiary (individual or entity)
+  
+  Examples:
+  - "María González Pérez"
+  - "Familia Rodríguez"
+  - "Junta de Vecinos Sector 3"
+</ResponseField>
+
+<ResponseField name="rut" type="string" required>
+  Chilean national ID number (RUT/RUN) for identification
+  
+  Format: `12345678-9` or `12.345.678-9`
+</ResponseField>
+
+<ResponseField name="tipo" type="string" default="general">
+  Beneficiary category for segmentation
+  
+  Common types:
+  - `general` - General community member
+  - `adulto_mayor` - Senior citizen
+  - `joven` - Youth
+  - `familia` - Family unit
+  - `organizacion` - Community organization
+  - `pyme` - Small/medium business
+</ResponseField>
+
+<ResponseField name="comunidad" type="ForeignKey" required>
+  The community this beneficiary belongs to (multi-tenant isolation)
+</ResponseField>
+
+## Beneficiary Types
+
+<CardGroup cols={2}>
+  <Card title="Individual" icon="user">
+    Single person receiving direct benefits from a project (e.g., job training, medical aid).
+  </Card>
+  
+  <Card title="Family" icon="people-roof">
+    Household unit benefiting collectively (e.g., housing improvement, food assistance).
+  </Card>
+  
+  <Card title="Organization" icon="building">
+    Community group or association (e.g., sports club, cultural center).
+  </Card>
+  
+  <Card title="Business" icon="shop">
+    Local business receiving support (e.g., microfinancing, infrastructure improvement).
+  </Card>
+</CardGroup>
+
+## Multi-Tenant Isolation
+
+Beneficiaries are scoped to communities:
+
+```python
+class BeneficiarioViewSet(viewsets.ModelViewSet):
+    queryset = Beneficiario.objects.all()
+    serializer_class = BeneficiarioSerializer
+```
+
+<Note>
+The viewset should filter by user's community in production. Current implementation shows all beneficiaries but should be scoped like other modules.
+</Note>
+
+### Recommended Filtering
+
+```python
+def get_queryset(self):
+    user = self.request.user
+    if hasattr(user, 'comunidad') and user.comunidad:
+        return Beneficiario.objects.filter(comunidad=user.comunidad)
+    return Beneficiario.objects.none()
+```
+
+## User Workflows
+
+### Register Beneficiary
+
+<Steps>
+  <Step title="Collect Information">
+    Community administrator gathers beneficiary data (name, RUT, type).
+  </Step>
+  
+  <Step title="Create Record">
+    ```json
+    POST /api/beneficiarios/
+    {
+      "nombre": "Juan Carlos Morales",
+      "rut": "16.789.456-3",
+      "tipo": "adulto_mayor",
+      "comunidad": 1
+    }
+    ```
+  </Step>
+  
+  <Step title="Verify">
+    System validates RUT format and checks for duplicates within the community.
+  </Step>
+  
+  <Step title="Link to Project">
+    Beneficiary can now be associated with project impact metrics.
+  </Step>
+</Steps>
+
+### Track Project Impact
+
+<Steps>
+  <Step title="Set Estimated Beneficiaries">
+    During project formulation, set `beneficiarios_estimados` on the project:
+    ```python
+    proyecto.beneficiarios_estimados = 150
+    ```
+  </Step>
+  
+  <Step title="Register Actual Beneficiaries">
+    Create detailed beneficiary records for tracking:
+    ```python
+    beneficiarios_proyecto = Beneficiario.objects.filter(
+        comunidad=proyecto.comunidad
+    ).count()
+    ```
+  </Step>
+  
+  <Step title="Compare Metrics">
+    Compare estimated vs. actual beneficiaries for impact reporting:
+    ```python
+    coverage = (actual_beneficiaries / estimated_beneficiaries) * 100
+    ```
+  </Step>
+</Steps>
+
+### Generate Impact Report
+
+<Steps>
+  <Step title="Filter by Type">
+    ```python
+    adultos_mayores = Beneficiario.objects.filter(
+        comunidad=comunidad,
+        tipo='adulto_mayor'
+    ).count()
+    ```
+  </Step>
+  
+  <Step title="Aggregate by Project">
+    Link beneficiaries to specific projects for detailed reporting.
+  </Step>
+  
+  <Step title="Export Data">
+    Generate reports for funders or government agencies showing beneficiary counts by category.
+  </Step>
+</Steps>
+
+## API Endpoints
+
+<CardGroup cols={2}>
+  <Card title="List Beneficiaries" icon="list">
+    `GET /api/beneficiarios/`
+    
+    Returns beneficiaries for user's community
+  </Card>
+  
+  <Card title="Create Beneficiary" icon="user-plus">
+    `POST /api/beneficiarios/`
+    
+    Register new beneficiary
+  </Card>
+  
+  <Card title="Get Details" icon="address-card">
+    `GET /api/beneficiarios/{id}/`
+    
+    Retrieve beneficiary information
+  </Card>
+  
+  <Card title="Update Beneficiary" icon="pen-to-square">
+    `PATCH /api/beneficiarios/{id}/`
+    
+    Modify beneficiary data
+  </Card>
+</CardGroup>
+
+### Example: Create Beneficiary
+
+```json Request
+{
+  "nombre": "Ana María Contreras",
+  "rut": "12.456.789-0",
+  "tipo": "joven",
+  "comunidad": 1
+}
+```
+
+```json Response
+{
+  "id": 42,
+  "nombre": "Ana María Contreras",
+  "rut": "12.456.789-0",
+  "tipo": "joven",
+  "comunidad": 1
+}
+```
+
+## Integration with Projects
+
+### Estimated Beneficiaries
+
+Projects track an estimated beneficiary count:
+
+```python
+class Proyecto(models.Model):
+    beneficiarios_estimados = models.PositiveIntegerField(
+        help_text="Número de personas beneficiadas", 
+        default=0
+    )
+```
+
+<Info>
+This field is set during project formulation and used for dashboard KPIs and impact projections.
+</Info>
+
+### Future Enhancement: Direct Linking
+
+Consider adding a many-to-many relationship:
+
+```python
+class Proyecto(models.Model):
+    beneficiarios = models.ManyToManyField(
+        'beneficiarios.Beneficiario',
+        related_name='proyectos',
+        blank=True
+    )
+```
+
+This would enable:
+- Direct tracking of who benefited from each project
+- Cross-project beneficiary analysis
+- Duplicate detection (same person benefiting from multiple projects)
+
+## Validation
+
+### RUT Validation
+
+Implement RUT validation to ensure data quality:
+
+```python
+import re
+
+def validar_rut(rut):
+    """
+    Validates Chilean RUT format and check digit.
+    """
+    rut = rut.replace('.', '').replace('-', '')
+    if not re.match(r'^\d{7,8}[0-9Kk]$', rut):
+        return False
+    
+    rut_digits = rut[:-1]
+    check_digit = rut[-1].upper()
+    
+    # Calculate check digit
+    suma = 0
+    multiplo = 2
+    for d in reversed(rut_digits):
+        suma += int(d) * multiplo
+        multiplo = multiplo + 1 if multiplo < 7 else 2
+    
+    resultado = 11 - (suma % 11)
+    if resultado == 11:
+        expected = '0'
+    elif resultado == 10:
+        expected = 'K'
+    else:
+        expected = str(resultado)
+    
+    return check_digit == expected
+```
+
+<Warning>
+Always validate RUT before saving to prevent data quality issues and ensure compliance with Chilean regulations.
+</Warning>
+
+## Privacy & Compliance
+
+<CardGroup cols={2}>
+  <Card title="Data Protection" icon="shield-halved">
+    Beneficiary data is personal information. Ensure GDPR/local data protection compliance.
+  </Card>
+  
+  <Card title="Access Control" icon="user-lock">
+    Limit beneficiary data access to authorized personnel only.
+  </Card>
+  
+  <Card title="Consent" icon="file-signature">
+    Obtain consent before recording beneficiary information.
+  </Card>
+  
+  <Card title="Anonymization" icon="user-secret">
+    Consider anonymizing data in reports when individual details aren't required.
+  </Card>
+</CardGroup>
+
+## Reporting & Analytics
+
+### Beneficiary Segmentation
+
+```python
+from django.db.models import Count
+
+# Count by type
+segmentation = Beneficiario.objects.filter(
+    comunidad=comunidad
+).values('tipo').annotate(count=Count('id'))
+
+# Result: [{'tipo': 'adulto_mayor', 'count': 45}, ...]
+```
+
+### Project Impact
+
+```python
+total_beneficiaries = Proyecto.objects.filter(
+    comunidad=comunidad
+).aggregate(Sum('beneficiarios_estimados'))['beneficiarios_estimados__sum']
+```
+
+### Duplicate Detection
+
+```python
+# Find beneficiaries with duplicate RUTs
+duplicates = Beneficiario.objects.filter(
+    comunidad=comunidad
+).values('rut').annotate(count=Count('id')).filter(count__gt=1)
+```
+
+<Tip>
+Run periodic duplicate detection to maintain data quality and avoid inflated beneficiary counts.
+</Tip>
+
+## Best Practices
+
+<CardGroup cols={2}>
+  <Card title="Complete Information" icon="clipboard-check">
+    Always collect name, RUT, and type for proper identification.
+  </Card>
+  
+  <Card title="Consistent Types" icon="tags">
+    Standardize beneficiary types across the organization for reporting consistency.
+  </Card>
+  
+  <Card title="Regular Updates" icon="arrows-rotate">
+    Update beneficiary records when contact info or status changes.
+  </Card>
+  
+  <Card title="Impact Tracking" icon="chart-line">
+    Link beneficiaries to projects to measure real impact vs. estimates.
+  </Card>
+</CardGroup>
+
+## Related Features
+
+- [Projects](/features/projects) - Projects estimate beneficiary counts
+- [Reports](/features/reports) - Generate beneficiary impact reports
+- [Communities](/features/communities) - Beneficiaries belong to communities

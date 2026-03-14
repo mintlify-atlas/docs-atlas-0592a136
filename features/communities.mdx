@@ -1,0 +1,225 @@
+---
+title: 'Communities'
+description: 'Multi-tenant community management and governance'
+icon: 'users'
+---
+
+## Overview
+
+Communities (Comunidades) are the core tenant entities in Auditoriapp. Each community represents an independent organization with its own projects, periods, users, and governance structure. The platform ensures complete data isolation between communities.
+
+## Data Model
+
+### Community Structure
+
+<CodeGroup>
+```python models.py
+class Comunidad(models.Model):
+    nombre = models.CharField(max_length=255)
+    activa = models.BooleanField(default=True)
+    creada_en = models.DateTimeField(auto_now_add=True)
+    usuario = models.ForeignKey('usuarios.CustomUser', 
+                               on_delete=models.CASCADE, 
+                               null=True, blank=True, 
+                               related_name='comunidades')
+
+    def __str__(self):
+        return self.nombre
+```
+</CodeGroup>
+
+<ResponseField name="nombre" type="string" required>
+  Community name (unique identifier)
+</ResponseField>
+
+<ResponseField name="activa" type="boolean" default="true">
+  Whether the community is active and operational
+</ResponseField>
+
+<ResponseField name="creada_en" type="datetime">
+  Timestamp when the community was created
+</ResponseField>
+
+<ResponseField name="usuario" type="ForeignKey">
+  Optional reference to the user who created/manages the community
+</ResponseField>
+
+## Governance Structure
+
+### Consejo (Council)
+
+Each community can have multiple councils (consejos) for governance:
+
+```python
+class Consejo(models.Model):
+    comunidad = models.ForeignKey('comunidades.Comunidad', on_delete=models.CASCADE)
+    nombre = models.CharField(max_length=255)
+```
+
+<Info>
+Councils help organize community leadership and decision-making bodies.
+</Info>
+
+### Socio (Member)
+
+Community members with specific roles:
+
+```python
+class Socio(models.Model):
+    comunidad = models.ForeignKey('comunidades.Comunidad', on_delete=models.CASCADE)
+    consejo = models.ForeignKey('comunidades.Consejo', 
+                               on_delete=models.SET_NULL, 
+                               null=True, blank=True)
+    nombre = models.CharField(max_length=255)
+    rol = models.CharField(max_length=50)
+```
+
+<ParamField path="rol" type="string">
+  Member role within the community (e.g., "Presidente", "Tesorero", "Secretario")
+</ParamField>
+
+## Multi-Tenant Architecture
+
+### Automatic Filtering
+
+All API endpoints automatically filter data by the authenticated user's community:
+
+<CodeGroup>
+```python views.py
+class SocioViewSet(viewsets.ModelViewSet):
+    serializer_class = SocioSerializer
+
+    def get_queryset(self):
+        user = self.request.user
+        if hasattr(user, 'comunidad') and user.comunidad:
+            return Socio.objects.filter(comunidad=user.comunidad)
+        return Socio.objects.none()
+```
+</CodeGroup>
+
+<Warning>
+Users without an assigned community cannot access any data. The system returns an empty queryset for security.
+</Warning>
+
+### Data Isolation
+
+Every major entity is linked to a community:
+
+- **Projects** → `comunidad` field
+- **Periods** → `comunidad` field
+- **Renditions** → Through project's community
+- **Documents** → Through project's community
+- **Beneficiaries** → `comunidad` field
+
+## User Workflows
+
+<Steps>
+  <Step title="Community Creation">
+    System administrator creates a new community with a unique name.
+  </Step>
+  
+  <Step title="User Assignment">
+    Users are assigned to the community through their profile:
+    ```python
+    user.comunidad = comunidad_instance
+    user.save()
+    ```
+  </Step>
+  
+  <Step title="Council Setup">
+    Optional: Create councils (Consejo) to organize governance structure.
+  </Step>
+  
+  <Step title="Member Registration">
+    Add community members (Socios) with their respective roles.
+  </Step>
+  
+  <Step title="Project Initialization">
+    Users can now create projects, periods, and other entities within their community scope.
+  </Step>
+</Steps>
+
+## API Endpoints
+
+<CardGroup cols={2}>
+  <Card title="List Communities" icon="list">
+    `GET /api/comunidades/`
+    
+    Lists all communities (admin only)
+  </Card>
+  
+  <Card title="Create Community" icon="plus">
+    `POST /api/comunidades/`
+    
+    Creates a new community
+  </Card>
+  
+  <Card title="List Members" icon="users">
+    `GET /api/socios/`
+    
+    Lists members of user's community
+  </Card>
+  
+  <Card title="Create Council" icon="landmark">
+    `POST /api/consejos/`
+    
+    Creates a new council
+  </Card>
+</CardGroup>
+
+### Example: Create Community
+
+```json Request
+{
+  "nombre": "Comunidad Los Robles",
+  "activa": true
+}
+```
+
+```json Response
+{
+  "id": 1,
+  "nombre": "Comunidad Los Robles",
+  "activa": true,
+  "creada_en": "2024-03-14T10:30:00Z",
+  "usuario": 5
+}
+```
+
+## Permission Checks
+
+All community-related operations enforce authentication:
+
+```python
+permission_classes = [IsAuthenticated]
+```
+
+<Tip>
+Community administrators should verify that all users have the correct `comunidad` assignment before granting access to projects and financial data.
+</Tip>
+
+## Best Practices
+
+<CardGroup cols={2}>
+  <Card title="Unique Names" icon="fingerprint">
+    Use descriptive, unique names for each community to avoid confusion.
+  </Card>
+  
+  <Card title="Active Status" icon="toggle-on">
+    Set `activa=false` to temporarily disable a community without deleting data.
+  </Card>
+  
+  <Card title="Council Organization" icon="sitemap">
+    Create councils to mirror real-world governance structures.
+  </Card>
+  
+  <Card title="Role Clarity" icon="id-badge">
+    Clearly define member roles for audit trail purposes.
+  </Card>
+</CardGroup>
+
+## Related Features
+
+- [Periods](/features/periods) - Community-specific funding periods
+- [Projects](/features/projects) - Community project management
+- [Dashboard](/features/dashboard) - Community-filtered KPIs

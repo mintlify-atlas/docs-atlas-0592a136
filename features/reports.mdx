@@ -1,0 +1,384 @@
+---
+title: 'Reports'
+description: 'Auditor reporting and compliance documentation'
+icon: 'file-chart-column'
+---
+
+## Overview
+
+The Reports (Reportes) module enables auditors to create formal audit reports documenting their findings, observations, and recommendations. These reports are critical for compliance, governance, and transparency in fund management.
+
+## Data Model
+
+<CodeGroup>
+```python models.py
+class AuditorReporte(models.Model):
+    auditor = models.ForeignKey('auditores.Auditor', 
+                               on_delete=models.CASCADE)
+    fecha = models.DateField()
+    descripcion = models.TextField()
+
+    def __str__(self):
+        return f"Reporte Auditor {self.auditor} - {self.fecha}"
+```
+</CodeGroup>
+
+## Key Fields
+
+<ResponseField name="auditor" type="ForeignKey" required>
+  Reference to the auditor who created the report
+  
+  Links to the `Auditor` model which tracks external auditors assigned to communities.
+</ResponseField>
+
+<ResponseField name="fecha" type="date" required>
+  Date the report was created or finalized
+</ResponseField>
+
+<ResponseField name="descripcion" type="text" required>
+  Full report content including:
+  - Audit scope and methodology
+  - Findings and observations
+  - Recommendations
+  - Conclusions
+</ResponseField>
+
+## Report Types
+
+<AccordionGroup>
+  <Accordion title="Financial Audit Report" icon="sack-dollar">
+    Comprehensive review of financial records, renditions, and budget execution.
+    
+    **Typical Contents:**
+    - Budget vs. actual expenditure analysis
+    - Rendition compliance review
+    - Payment verification
+    - Financial irregularities (if any)
+  </Accordion>
+  
+  <Accordion title="Project Audit Report" icon="folder-open">
+    Evaluation of specific project implementation and compliance.
+    
+    **Typical Contents:**
+    - Project objectives vs. outcomes
+    - Documentation completeness
+    - Beneficiary verification
+    - Timeline compliance
+  </Accordion>
+  
+  <Accordion title="Period Closure Report" icon="calendar-check">
+    Summary audit for a complete fiscal period.
+    
+    **Typical Contents:**
+    - Period financial summary
+    - All projects executed
+    - Total expenses and approvals
+    - Rollover calculation validation
+  </Accordion>
+  
+  <Accordion title="Governance Report" icon="landmark">
+    Assessment of governance practices and compliance.
+    
+    **Typical Contents:**
+    - Assembly quorum verification
+    - Presidential signature compliance
+    - State transition audit trail
+    - Role-based access control review
+  </Accordion>
+</AccordionGroup>
+
+## User Workflows
+
+### Create Audit Report
+
+<Steps>
+  <Step title="Conduct Audit">
+    Auditor reviews:
+    - Project documentation
+    - Rendition records and supporting documents
+    - Payment proof
+    - State transition history
+  </Step>
+  
+  <Step title="Draft Report">
+    Auditor compiles findings in the `descripcion` field:
+    ```json
+    {
+      "auditor": 1,
+      "fecha": "2024-03-14",
+      "descripcion": "INFORME DE AUDITORÍA - PERIODO 2024\n\n..."
+    }
+    ```
+  </Step>
+  
+  <Step title="Submit Report">
+    `POST /api/reportes/` to create the formal report.
+  </Step>
+  
+  <Step title="Distribution">
+    Report is made available to:
+    - Community leadership
+    - CPA
+    - Funding agencies (if required)
+  </Step>
+</Steps>
+
+### View Audit History
+
+<Steps>
+  <Step title="List Reports">
+    `GET /api/reportes/` returns all audit reports.
+  </Step>
+  
+  <Step title="Filter by Auditor">
+    `GET /api/reportes/?auditor=1`
+  </Step>
+  
+  <Step title="Filter by Date Range">
+    `GET /api/reportes/?fecha__gte=2024-01-01&fecha__lte=2024-12-31`
+  </Step>
+  
+  <Step title="Download">
+    Export report content as PDF or Word document for archival.
+  </Step>
+</Steps>
+
+## API Endpoints
+
+<CardGroup cols={2}>
+  <Card title="List Reports" icon="list">
+    `GET /api/reportes/`
+    
+    Returns all audit reports
+  </Card>
+  
+  <Card title="Create Report" icon="file-circle-plus">
+    `POST /api/reportes/`
+    
+    Submit new audit report
+  </Card>
+  
+  <Card title="Get Report" icon="file-magnifying-glass">
+    `GET /api/reportes/{id}/`
+    
+    Retrieve specific report
+  </Card>
+  
+  <Card title="Update Report" icon="pen-to-square">
+    `PATCH /api/reportes/{id}/`
+    
+    Modify report (if not finalized)
+  </Card>
+</CardGroup>
+
+### Example: Create Report
+
+```json Request
+{
+  "auditor": 1,
+  "fecha": "2024-03-14",
+  "descripcion": "INFORME DE AUDITORÍA FINANCIERA\nPERIODO: Enero - Diciembre 2024\nCOMUNIDAD: Los Robles\n\n1. ALCANCE\nSe revisaron 15 proyectos ejecutados durante el periodo 2024, con un presupuesto total de CLP $45.000.000.\n\n2. HALLAZGOS\n- 25 rendiciones aprobadas, total pagado: CLP $30.000.000\n- 3 rendiciones con observaciones menores\n- Documentación completa en 95% de casos\n\n3. RECOMENDACIONES\n- Mejorar tiempos de revisión CPA (actualmente 7 días promedio)\n- Implementar capacitación en llenado de facturas para proveedores\n\n4. CONCLUSIÓN\nLa gestión financiera cumple con estándares de transparencia y trazabilidad. Se recomienda mantener prácticas actuales."
+}
+```
+
+```json Response
+{
+  "id": 8,
+  "auditor": 1,
+  "fecha": "2024-03-14",
+  "descripcion": "INFORME DE AUDITORÍA FINANCIERA\n..."
+}
+```
+
+## Report Structure Guidelines
+
+### Recommended Format
+
+```markdown
+INFORME DE AUDITORÍA [TIPO]
+PERIODO: [Fecha inicio] - [Fecha fin]
+COMUNIDAD: [Nombre]
+AUDITOR: [Nombre]
+FECHA: [Fecha emisión]
+
+1. RESUMEN EJECUTIVO
+   - Objetivos de la auditoría
+   - Alcance y limitaciones
+   - Conclusión general
+
+2. METODOLOGÍA
+   - Técnicas utilizadas
+   - Muestra revisada
+   - Criterios de evaluación
+
+3. HALLAZGOS
+   3.1 Hallazgo 1
+       - Descripción
+       - Evidencia
+       - Impacto
+   3.2 Hallazgo 2
+   ...
+
+4. OBSERVACIONES
+   - Áreas de mejora identificadas
+   - Riesgos potenciales
+
+5. RECOMENDACIONES
+   - Acciones correctivas sugeridas
+   - Prioridad (Alta/Media/Baja)
+   - Responsable sugerido
+
+6. CONCLUSIONES
+   - Evaluación general
+   - Cumplimiento normativo
+   - Opinión del auditor
+
+7. ANEXOS
+   - Tablas de datos
+   - Documentos de referencia
+```
+
+<Tip>
+Use consistent formatting to make reports easy to compare across periods.
+</Tip>
+
+## Integration with Audit Trail
+
+### Cross-Reference with State History
+
+Reports can reference the `HistorialEstado` model:
+
+```python
+from proyectos.models import HistorialEstado
+
+# Get all state changes during audit period
+changes = HistorialEstado.objects.filter(
+    fecha__gte=start_date,
+    fecha__lte=end_date
+).select_related('proyecto', 'usuario')
+
+for change in changes:
+    print(f"{change.proyecto.nombre}: {change.estado_anterior} → {change.estado_nuevo}")
+    print(f"By: {change.usuario.email} on {change.fecha}")
+    print(f"Comment: {change.comentario}")
+```
+
+### Rendition Review Summary
+
+```python
+from rendiciones.models import Rendicion
+
+# Summary for audit report
+summary = Rendicion.objects.filter(
+    proyecto__comunidad=comunidad,
+    fecha_rendicion__year=2024
+).values('estado').annotate(count=Count('id'), total=Sum('monto_rendido'))
+
+for item in summary:
+    print(f"{item['estado']}: {item['count']} rendiciones, CLP ${item['total']}")
+```
+
+## Compliance & Standards
+
+<CardGroup cols={2}>
+  <Card title="Transparency" icon="eye">
+    Reports document all financial activities for stakeholder review.
+  </Card>
+  
+  <Card title="Accountability" icon="scale-balanced">
+    Creates formal record of auditor findings and community response.
+  </Card>
+  
+  <Card title="Evidence-Based" icon="magnifying-glass-chart">
+    All claims backed by system data and transaction records.
+  </Card>
+  
+  <Card title="Regular Cadence" icon="calendar-days">
+    Conduct periodic audits (quarterly, annually) for consistent oversight.
+  </Card>
+</CardGroup>
+
+## Future Enhancements
+
+### Report Templates
+
+Create reusable templates for common report types:
+
+```python
+class ReportTemplate(models.Model):
+    nombre = models.CharField(max_length=255)
+    tipo = models.CharField(max_length=50)  # financial, project, governance
+    plantilla = models.TextField(help_text="Markdown template")
+```
+
+### Automated Report Generation
+
+Generate draft reports from system data:
+
+```python
+@action(detail=False, methods=['post'])
+def generar_reporte_periodo(self, request):
+    periodo_id = request.data.get('periodo')
+    periodo = Periodo.objects.get(id=periodo_id)
+    
+    # Collect data
+    proyectos = Proyecto.objects.filter(periodo=periodo)
+    rendiciones = Rendicion.objects.filter(proyecto__periodo=periodo)
+    
+    # Generate report content
+    descripcion = render_template('periodo_report.md', {
+        'periodo': periodo,
+        'proyectos': proyectos,
+        'rendiciones': rendiciones,
+    })
+    
+    # Create report
+    reporte = AuditorReporte.objects.create(
+        auditor=request.user.auditor,
+        fecha=timezone.now().date(),
+        descripcion=descripcion
+    )
+    
+    return Response(AuditorReporteSerializer(reporte).data)
+```
+
+### Attachments
+
+Add support for report attachments:
+
+```python
+class ReporteAdjunto(models.Model):
+    reporte = models.ForeignKey(AuditorReporte, on_delete=models.CASCADE)
+    documento = models.ForeignKey('documentos.Documento', on_delete=models.CASCADE)
+```
+
+<Info>
+This would allow attaching evidence documents (spreadsheets, photos, PDFs) to audit reports.
+</Info>
+
+## Best Practices
+
+<CardGroup cols={2}>
+  <Card title="Timely Creation" icon="clock">
+    Create reports promptly after audit completion while findings are fresh.
+  </Card>
+  
+  <Card title="Clear Language" icon="message-lines">
+    Use objective, professional language accessible to non-technical readers.
+  </Card>
+  
+  <Card title="Data-Driven" icon="chart-mixed">
+    Include specific metrics and statistics from the system.
+  </Card>
+  
+  <Card title="Actionable Recommendations" icon="list-check">
+    Provide specific, implementable recommendations with responsible parties.
+  </Card>
+</CardGroup>
+
+## Related Features
+
+- [Projects](/features/projects) - Reports audit project compliance
+- [Renditions](/features/renditions) - Financial review focus area
+- [Periods](/features/periods) - Period closure triggers audit reports
+- [Documents](/features/documents) - Evidence referenced in reports

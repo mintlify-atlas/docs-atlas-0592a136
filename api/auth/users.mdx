@@ -1,0 +1,230 @@
+---
+title: 'User Management'
+description: 'Endpoints for managing users in the system'
+---
+
+## Get User Profile
+
+<api>GET /api/auth/profile/</api>
+
+Retrieves the authenticated user's profile information.
+
+### Authentication
+
+Requires JWT authentication. Include the access token in the Authorization header.
+
+### Response
+
+<ResponseField name="id" type="string">
+  User's unique identifier (UUID)
+</ResponseField>
+
+<ResponseField name="username" type="string">
+  Username
+</ResponseField>
+
+<ResponseField name="nombre" type="string">
+  User's full name
+</ResponseField>
+
+<ResponseField name="email" type="string">
+  User's email address
+</ResponseField>
+
+<ResponseField name="rol" type="string">
+  User's role (admin, auditor, usuario, directorio, presidente, ito, cpa)
+</ResponseField>
+
+<ResponseField name="comunidad" type="string" nullable>
+  Community UUID that the user belongs to
+</ResponseField>
+
+<ResponseField name="comunidad_nombre" type="string">
+  Name of the user's community
+</ResponseField>
+
+<ResponseField name="is_active" type="boolean">
+  Whether the user account is active
+</ResponseField>
+
+<ResponseField name="fondos_recibidos" type="number">
+  Total funds received by the user's community
+</ResponseField>
+
+<ResponseField name="fondos_ejecutados" type="number">
+  Total funds executed by the user's community
+</ResponseField>
+
+<ResponseField name="saldo_restante" type="number">
+  Remaining balance for the user's community
+</ResponseField>
+
+<ResponseField name="proyectos_en_ejecucion" type="number">
+  Number of projects currently in execution
+</ResponseField>
+
+### Example Request
+
+```bash cURL
+curl -X GET https://api.auditoriapp.com/api/auth/profile/ \
+  -H "Authorization: Bearer eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9..."
+```
+
+```python Python
+import requests
+
+url = "https://api.auditoriapp.com/api/auth/profile/"
+headers = {
+    "Authorization": "Bearer eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9..."
+}
+
+response = requests.get(url, headers=headers)
+profile = response.json()
+```
+
+### Example Response
+
+```json Success Response
+{
+  "id": "123e4567-e89b-12d3-a456-426614174000",
+  "username": "admin_user",
+  "nombre": "Juan Pérez",
+  "email": "juan.perez@example.com",
+  "rol": "admin",
+  "comunidad": "987fcdeb-51a2-43f7-b123-456789abcdef",
+  "comunidad_nombre": "Comunidad Los Pinos",
+  "is_active": true,
+  "fondos_recibidos": 0,
+  "fondos_ejecutados": 0,
+  "saldo_restante": 0,
+  "proyectos_en_ejecucion": 0
+}
+```
+
+---
+
+## Create User
+
+<api>POST /api/auth/create-user/</api>
+
+Creates a new user in the system. Only accessible to users with Admin Consejo or Admin Comunidad roles.
+
+### Authentication
+
+Requires JWT authentication with admin privileges.
+
+### Request Body
+
+<ParamField body="username" type="string" required>
+  Unique username for the new user
+</ParamField>
+
+<ParamField body="nombre" type="string" required>
+  Full name of the user
+</ParamField>
+
+<ParamField body="email" type="string" required>
+  Email address of the user
+</ParamField>
+
+<ParamField body="password" type="string" required>
+  Password for the user account (will be securely hashed)
+</ParamField>
+
+<ParamField body="rol" type="string" required>
+  User role. Options: `admin`, `auditor`, `usuario`, `directorio`, `presidente`, `ito`, `cpa`
+</ParamField>
+
+<ParamField body="comunidad" type="string">
+  UUID of the community to associate with the user. Required for non-admin roles. Auto-assigned for Admin Comunidad users.
+</ParamField>
+
+### Response
+
+Returns the created user object with the same structure as the profile endpoint.
+
+### Example Request
+
+```bash cURL
+curl -X POST https://api.auditoriapp.com/api/auth/create-user/ \
+  -H "Authorization: Bearer eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9..." \
+  -H "Content-Type: application/json" \
+  -d '{
+    "username": "new_user",
+    "nombre": "María González",
+    "email": "maria.gonzalez@example.com",
+    "password": "securepassword123",
+    "rol": "auditor",
+    "comunidad": "987fcdeb-51a2-43f7-b123-456789abcdef"
+  }'
+```
+
+```python Python
+import requests
+
+url = "https://api.auditoriapp.com/api/auth/create-user/"
+headers = {
+    "Authorization": "Bearer eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9...",
+    "Content-Type": "application/json"
+}
+payload = {
+    "username": "new_user",
+    "nombre": "María González",
+    "email": "maria.gonzalez@example.com",
+    "password": "securepassword123",
+    "rol": "auditor",
+    "comunidad": "987fcdeb-51a2-43f7-b123-456789abcdef"
+}
+
+response = requests.post(url, headers=headers, json=payload)
+user = response.json()
+```
+
+### Example Response
+
+```json Success Response (201 Created)
+{
+  "id": "456e7890-a12b-34c5-d678-901234567890",
+  "username": "new_user",
+  "nombre": "María González",
+  "email": "maria.gonzalez@example.com",
+  "rol": "auditor",
+  "comunidad": "987fcdeb-51a2-43f7-b123-456789abcdef",
+  "comunidad_nombre": "Comunidad Los Pinos",
+  "is_active": true,
+  "fondos_recibidos": 0,
+  "fondos_ejecutados": 0,
+  "saldo_restante": 0,
+  "proyectos_en_ejecucion": 0
+}
+```
+
+```json Error - Insufficient Permissions
+{
+  "error": "No tienes permisos para crear usuarios"
+}
+```
+
+```json Error - Validation Error
+{
+  "username": [
+    "A user with that username already exists."
+  ],
+  "email": [
+    "Enter a valid email address."
+  ]
+}
+```
+
+### Permission Rules
+
+- **Admin Consejo**: Can create users for any community
+- **Admin Comunidad**: Can create users only for their own community (comunidad field is auto-assigned)
+- Other roles do not have permission to create users
+
+### Notes
+
+- Passwords are automatically hashed before storage
+- The `password` field is write-only and will not appear in responses
+- Admin Comunidad users cannot specify a different community - it's automatically set to their own
+- Created users are active by default

@@ -1,0 +1,396 @@
+---
+title: 'Renditions'
+description: 'Expense reporting, review, and payment workflow management'
+icon: 'file-invoice-dollar'
+---
+
+## Overview
+
+Renditions (Rendiciones) are expense reports submitted for projects. They represent money spent or to be spent, requiring review and approval before payment. The rendition workflow includes states for pending review, approval, observations, rejection, and payment.
+
+## Data Model
+
+<CodeGroup>
+```python models.py
+class Rendicion(models.Model):
+    ESTADO_RENDICION = [
+        ('pendiente', 'Pendiente'),
+        ('aprobado', 'Aprobado'),
+        ('observado', 'Con Observaciones'),
+        ('rechazado', 'Rechazado'),
+        ('pagado', 'Pagado'),
+    ]
+
+    proyecto = models.ForeignKey('proyectos.Proyecto', on_delete=models.CASCADE)
+    descripcion = models.TextField(blank=True, null=True)
+    monto_rendido = models.DecimalField(max_digits=12, decimal_places=2)
+    numero_documento = models.CharField(max_length=50, blank=True, null=True)
+    fecha_rendicion = models.DateField()
+    documentos_adjuntos = models.ManyToManyField('documentos.Documento', 
+                                                 related_name='rendiciones_adjuntas', 
+                                                 blank=True)
+
+    # Review fields
+    estado = models.CharField(max_length=20, 
+                             choices=ESTADO_RENDICION, 
+                             default='pendiente')
+    observacion = models.TextField(blank=True, null=True)
+    revisor = models.ForeignKey('usuarios.CustomUser', 
+                               on_delete=models.SET_NULL, 
+                               null=True, blank=True, 
+                               related_name='rendiciones_revisadas')
+    fecha_revision = models.DateTimeField(null=True, blank=True)
+    comprobante_traspaso = models.FileField(upload_to='comprobantes_pago/', 
+                                           null=True, blank=True)
+```
+</CodeGroup>
+
+## Rendition States
+
+<Steps>
+  <Step title="Pendiente" icon="clock">
+    Newly created rendition awaiting CPA review.
+  </Step>
+  
+  <Step title="Aprobado" icon="circle-check">
+    CPA has approved the expense as valid and properly documented.
+  </Step>
+  
+  <Step title="Observado" icon="triangle-exclamation">
+    CPA has identified issues requiring correction (e.g., missing invoices, incorrect amounts).
+  </Step>
+  
+  <Step title="Rechazado" icon="circle-xmark">
+    CPA has rejected the expense as invalid or non-compliant.
+  </Step>
+  
+  <Step title="Pagado" icon="money-bill-transfer">
+    Payment has been processed and confirmed with proof of transfer.
+  </Step>
+</Steps>
+
+## Review Workflow
+
+### CPA Review Process
+
+Only authorized users (CPA or CPA Revisor roles) can review renditions:
+
+<CodeGroup>
+```python Review Endpoint
+@action(detail=True, methods=['post'])
+def revisar(self, request, pk=None):
+    rendicion = self.get_object()
+    user = request.user
+    
+    # Validate role
+    if user.rol not in ['cpa', 'admin', 'CPA Revisor']:
+        return Response({'error': 'No tiene permisos para revisar'}, status=403)
+
+    nuevo_estado = request.data.get('estado')
+    observacion = request.data.get('observacion', '')
+
+    if nuevo_estado not in ['aprobado', 'observado', 'rechazado']:
+        return Response({'error': 'Estado inválido'}, status=400)
+
+    rendicion.estado = nuevo_estado
+    rendicion.observacion = observacion
+    rendicion.revisor = user
+    rendicion.fecha_revision = timezone.now()
+    rendicion.save()
+
+    return Response({'status': 'ok', 'estado': rendicion.estado})
+```
+</CodeGroup>
+
+<Warning>
+Review actions are permanently logged with timestamp, reviewer identity, and observations.
+</Warning>
+
+## Key Fields
+
+### Financial Fields
+
+<ResponseField name="monto_rendido" type="decimal" required>
+  Amount being reported/claimed (e.g., invoice amount, expense total)
+</ResponseField>
+
+<ResponseField name="numero_documento" type="string">
+  Invoice number, receipt number, or document reference
+</ResponseField>
+
+<ResponseField name="fecha_rendicion" type="date" required>
+  Date of the expense or when it was incurred
+</ResponseField>
+
+### Review Fields
+
+<ResponseField name="estado" type="choice" default="pendiente">
+  Current review status of the rendition
+</ResponseField>
+
+<ResponseField name="observacion" type="text">
+  CPA reviewer's comments or reasons for observations/rejection
+</ResponseField>
+
+<ResponseField name="revisor" type="ForeignKey">
+  User who performed the review (for audit trail)
+</ResponseField>
+
+<ResponseField name="fecha_revision" type="datetime">
+  Timestamp when the review was completed
+</ResponseField>
+
+### Payment Fields
+
+<ResponseField name="comprobante_traspaso" type="file">
+  Proof of payment file (e.g., bank transfer receipt, payment confirmation)
+</ResponseField>
+
+## Document Attachment
+
+Renditions support multiple attached documents:
+
+```python
+documentos_adjuntos = models.ManyToManyField('documentos.Documento', 
+                                             related_name='rendiciones_adjuntas')
+```
+
+<Info>
+This allows attaching invoices, receipts, quotations, and other supporting documentation.
+</Info>
+
+## User Workflows
+
+### Submit Rendition
+
+<Steps>
+  <Step title="Create Rendition">
+    Project manager submits expense report:
+    ```json
+    {
+      "proyecto": 5,
+      "descripcion": "Compra de materiales de construcción",
+      "monto_rendido": 2500000.00,
+      "numero_documento": "FAC-12345",
+      "fecha_rendicion": "2024-03-10"
+    }
+    ```
+  </Step>
+  
+  <Step title="Attach Documents">
+    Link supporting documents (invoices, receipts) via `documentos_adjuntos`.
+  </Step>
+  
+  <Step title="Submit for Review">
+    Rendition is created in `pendiente` state, automatically queued for CPA review.
+  </Step>
+</Steps>
+
+### CPA Review Process
+
+<Steps>
+  <Step title="List Pending Renditions">
+    CPA queries: `GET /api/rendiciones/?estado=pendiente`
+  </Step>
+  
+  <Step title="Review Documents">
+    CPA examines attached invoices and supporting documentation.
+  </Step>
+  
+  <Step title="Make Decision">
+    CPA posts review decision:
+    ```json
+    POST /api/rendiciones/{id}/revisar/
+    {
+      "estado": "aprobado",
+      "observacion": "Documentación completa y conforme"
+    }
+    ```
+  </Step>
+  
+  <Step title="Handle Observations">
+    If estado is `observado`, project manager corrects issues and resubmits.
+  </Step>
+</Steps>
+
+### Payment Process
+
+<Steps>
+  <Step title="Filter Approved Renditions">
+    Treasurer queries: `GET /api/rendiciones/?estado=aprobado`
+  </Step>
+  
+  <Step title="Process Payment">
+    Execute bank transfer or payment to supplier.
+  </Step>
+  
+  <Step title="Upload Proof">
+    Update rendition with:
+    - `estado='pagado'`
+    - `comprobante_traspaso` file
+  </Step>
+  
+  <Step title="Update Dashboard">
+    Paid renditions now count toward `total_pagado` KPI.
+  </Step>
+</Steps>
+
+## API Endpoints
+
+<CardGroup cols={2}>
+  <Card title="List Renditions" icon="list">
+    `GET /api/rendiciones/`
+    
+    Supports filtering: `?estado=pendiente&proyecto=5`
+  </Card>
+  
+  <Card title="Create Rendition" icon="plus">
+    `POST /api/rendiciones/`
+    
+    Submit new expense report
+  </Card>
+  
+  <Card title="Review Rendition" icon="gavel">
+    `POST /api/rendiciones/{id}/revisar/`
+    
+    CPA approves/observes/rejects
+  </Card>
+  
+  <Card title="Update Payment" icon="money-bill-wave">
+    `PATCH /api/rendiciones/{id}/`
+    
+    Mark as paid with proof
+  </Card>
+</CardGroup>
+
+### Example: Create Rendition
+
+```json Request
+{
+  "proyecto": 3,
+  "descripcion": "Pago a proveedor por materiales eléctricos",
+  "monto_rendido": 1800000.00,
+  "numero_documento": "FAC-2024-0089",
+  "fecha_rendicion": "2024-03-12"
+}
+```
+
+```json Response
+{
+  "id": 45,
+  "proyecto": 3,
+  "descripcion": "Pago a proveedor por materiales eléctricos",
+  "monto_rendido": "1800000.00",
+  "numero_documento": "FAC-2024-0089",
+  "fecha_rendicion": "2024-03-12",
+  "estado": "pendiente",
+  "observacion": null,
+  "revisor": null,
+  "fecha_revision": null
+}
+```
+
+### Example: Review Request
+
+```json Request
+POST /api/rendiciones/45/revisar/
+{
+  "estado": "observado",
+  "observacion": "Falta adjuntar orden de compra y factura original. Solo se adjuntó cotización."
+}
+```
+
+```json Response
+{
+  "status": "ok",
+  "estado": "observado"
+}
+```
+
+## Financial Reporting
+
+### Total Rendered Amount
+
+```python
+total_rendido = Rendicion.objects.filter(
+    proyecto__comunidad=comunidad
+).aggregate(Sum('monto_rendido'))['monto_rendido__sum'] or 0
+```
+
+### Approved Amount
+
+```python
+total_aprobado = Rendicion.objects.filter(
+    proyecto__comunidad=comunidad,
+    estado='aprobado'
+).aggregate(Sum('monto_rendido'))['monto_rendido__sum'] or 0
+```
+
+### Paid Amount
+
+```python
+total_pagado = Rendicion.objects.filter(
+    proyecto__comunidad=comunidad,
+    estado='pagado'
+).aggregate(Sum('monto_rendido'))['monto_rendido__sum'] or 0
+```
+
+<Tip>
+These metrics appear on the dashboard to track financial execution.
+</Tip>
+
+## Filtering & Queries
+
+The API supports Django filter backends:
+
+```python
+filter_backends = [DjangoFilterBackend]
+filterset_fields = ['proyecto', 'estado']
+```
+
+### Common Queries
+
+- Pending review: `?estado=pendiente`
+- Approved for payment: `?estado=aprobado`
+- Project-specific: `?proyecto=5`
+- Combined: `?proyecto=5&estado=observado`
+
+## Alerts & Monitoring
+
+The dashboard tracks rendition alerts:
+
+```python
+rendiciones_observadas = rendiciones_qs.filter(estado='observado').count()
+rendiciones_pendientes = rendiciones_qs.filter(estado='pendiente').count()
+```
+
+<Warning>
+High counts of `observado` or `pendiente` renditions indicate workflow bottlenecks.
+</Warning>
+
+## Best Practices
+
+<CardGroup cols={2}>
+  <Card title="Complete Documentation" icon="file-check">
+    Always attach invoices and receipts before submitting for review.
+  </Card>
+  
+  <Card title="Clear Descriptions" icon="message-lines">
+    Provide detailed descriptions to speed up CPA review process.
+  </Card>
+  
+  <Card title="Timely Review" icon="clock">
+    CPAs should review renditions within 5 business days to maintain workflow.
+  </Card>
+  
+  <Card title="Payment Proof" icon="receipt">
+    Always upload `comprobante_traspaso` when marking as paid for audit compliance.
+  </Card>
+</CardGroup>
+
+## Related Features
+
+- [Projects](/features/projects) - Renditions belong to projects
+- [Documents](/features/documents) - Attach supporting documentation
+- [Dashboard](/features/dashboard) - View rendition status metrics
+- [Periods](/features/periods) - Expenses tracked per period

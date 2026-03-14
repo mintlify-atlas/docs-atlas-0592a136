@@ -1,0 +1,468 @@
+---
+title: 'Environment Variables'
+description: 'Complete reference for all environment variables in Auditoriapp'
+icon: 'key'
+---
+
+## Overview
+
+Auditoriapp uses environment variables for configuration management. These should be set in a `.env` file (development) or through your hosting platform's environment configuration (production).
+
+<Warning>
+Never commit the `.env` file to version control. Always use `.env.example` as a template.
+</Warning>
+
+## Core Django Settings
+
+### SECRET_KEY
+
+<ParamField path="SECRET_KEY" type="string" required>
+  Django secret key for cryptographic signing. Generate a new one for production.
+</ParamField>
+
+<CodeGroup>
+```bash Development
+SECRET_KEY="django-insecure-t_lug_mu-+%q#+%uv!(b_1utxn58&1%@ak$u(m3(x4w8oe$i1m"
+```
+
+```bash Production
+SECRET_KEY="your-production-secret-key-50-chars-minimum"
+```
+
+```python Generate New Key
+python -c 'from django.core.management.utils import get_random_secret_key; print(get_random_secret_key())'
+```
+</CodeGroup>
+
+<Warning>
+The default development key MUST be changed in production. Generate a new secure key using the command above.
+</Warning>
+
+### DEBUG
+
+<ParamField path="DEBUG" type="boolean" default="False">
+  Enable/disable debug mode. Always set to `False` in production.
+</ParamField>
+
+```bash
+# Development
+DEBUG=True
+
+# Production
+DEBUG=False
+```
+
+<Warning>
+Running with `DEBUG=True` in production exposes sensitive information and creates security vulnerabilities.
+</Warning>
+
+### ALLOWED_HOSTS
+
+<ParamField path="ALLOWED_HOSTS" type="string" required>
+  Comma-separated list of host/domain names that Django can serve.
+</ParamField>
+
+```bash
+# Development
+ALLOWED_HOSTS=localhost,127.0.0.1
+
+# Production
+ALLOWED_HOSTS=yourdomain.com,www.yourdomain.com,api.yourdomain.com
+```
+
+## Database Configuration
+
+### DATABASE_URL (Recommended)
+
+<ParamField path="DATABASE_URL" type="string" required>
+  Database connection string. Supports PostgreSQL and MySQL.
+</ParamField>
+
+<CodeGroup>
+```bash PostgreSQL
+DATABASE_URL=postgresql://username:password@localhost:5432/auditoriapp
+```
+
+```bash MySQL
+DATABASE_URL=mysql://username:password@localhost:3306/auditoriapp
+```
+
+```bash cPanel MySQL
+DATABASE_URL=mysql://cpanel_user:password@localhost/cpanel_dbname
+```
+</CodeGroup>
+
+### Individual Database Settings (Alternative)
+
+If not using `DATABASE_URL`, configure these variables:
+
+<ParamField path="DB_ENGINE" type="string" default="django.db.backends.postgresql">
+  Database backend: `django.db.backends.postgresql` or `django.db.backends.mysql`
+</ParamField>
+
+<ParamField path="DB_NAME" type="string" required>
+  Database name
+</ParamField>
+
+<ParamField path="DB_USER" type="string" required>
+  Database username
+</ParamField>
+
+<ParamField path="DB_PASSWORD" type="string" required>
+  Database password
+</ParamField>
+
+<ParamField path="DB_HOST" type="string" default="localhost">
+  Database host address
+</ParamField>
+
+<ParamField path="DB_PORT" type="string" default="5432">
+  Database port (5432 for PostgreSQL, 3306 for MySQL)
+</ParamField>
+
+```bash Example
+DB_ENGINE=django.db.backends.postgresql
+DB_NAME=auditoriapp
+DB_USER=admin
+DB_PASSWORD=secure_password_here
+DB_HOST=localhost
+DB_PORT=5432
+```
+
+## JWT Authentication Settings
+
+<Note>
+Auditoriapp uses SimpleJWT for token-based authentication. These settings control token lifecycle.
+</Note>
+
+### JWT_ACCESS_TOKEN_LIFETIME
+
+<ParamField path="JWT_ACCESS_TOKEN_LIFETIME" type="integer" default="60">
+  Access token lifetime in minutes. Default: 60 minutes
+</ParamField>
+
+```bash
+JWT_ACCESS_TOKEN_LIFETIME=60
+```
+
+### JWT_REFRESH_TOKEN_LIFETIME
+
+<ParamField path="JWT_REFRESH_TOKEN_LIFETIME" type="integer" default="10080">
+  Refresh token lifetime in minutes. Default: 10080 (7 days)
+</ParamField>
+
+```bash
+JWT_REFRESH_TOKEN_LIFETIME=10080  # 7 days in minutes
+```
+
+### JWT_ALGORITHM
+
+<ParamField path="JWT_ALGORITHM" type="string" default="HS256">
+  Algorithm for JWT signing. Default: HS256
+</ParamField>
+
+```bash
+JWT_ALGORITHM=HS256
+```
+
+<Note>
+The current implementation uses `HS256` (HMAC with SHA-256). The signing key is derived from `SECRET_KEY`.
+</Note>
+
+### JWT Configuration in Code
+
+These settings are configured in `settings.py`:
+
+```python backend/auditoriapp/settings.py
+from datetime import timedelta
+
+SIMPLE_JWT = {
+    'ACCESS_TOKEN_LIFETIME': timedelta(minutes=60),
+    'REFRESH_TOKEN_LIFETIME': timedelta(days=7),
+    'ROTATE_REFRESH_TOKENS': True,
+    'BLACKLIST_AFTER_ROTATION': True,
+    'ALGORITHM': 'HS256',
+    'SIGNING_KEY': SECRET_KEY,
+}
+```
+
+## CORS Settings
+
+### CORS_ALLOWED_ORIGINS
+
+<ParamField path="CORS_ALLOWED_ORIGINS" type="string" required>
+  Comma-separated list of origins allowed to make cross-origin requests.
+</ParamField>
+
+```bash
+# Development
+CORS_ALLOWED_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
+
+# Production
+CORS_ALLOWED_ORIGINS=https://yourdomain.com,https://www.yourdomain.com
+```
+
+### CORS_ALLOW_CREDENTIALS
+
+<ParamField path="CORS_ALLOW_CREDENTIALS" type="boolean" default="True">
+  Allow cookies to be sent with cross-origin requests.
+</ParamField>
+
+```bash
+CORS_ALLOW_CREDENTIALS=True
+```
+
+<Warning>
+In production, never use `CORS_ALLOW_ALL_ORIGINS=True`. Explicitly list allowed origins for security.
+</Warning>
+
+## Static and Media Files
+
+### STATIC_URL
+
+<ParamField path="STATIC_URL" type="string" default="/static/">
+  URL prefix for static files (CSS, JS, images).
+</ParamField>
+
+```bash
+STATIC_URL=/static/
+```
+
+### STATIC_ROOT
+
+<ParamField path="STATIC_ROOT" type="string" required>
+  Absolute filesystem path where `collectstatic` will collect static files.
+</ParamField>
+
+```bash
+STATIC_ROOT=/home/user/auditoriapp/staticfiles
+```
+
+### MEDIA_URL
+
+<ParamField path="MEDIA_URL" type="string" default="/media/">
+  URL prefix for user-uploaded media files.
+</ParamField>
+
+```bash
+MEDIA_URL=/media/
+```
+
+### MEDIA_ROOT
+
+<ParamField path="MEDIA_ROOT" type="string" required>
+  Absolute filesystem path for uploaded files (project documents, invoices).
+</ParamField>
+
+```bash
+MEDIA_ROOT=/home/user/auditoriapp/media
+```
+
+## Celery & Redis (Background Tasks)
+
+<Note>
+Celery is used for asynchronous tasks like report generation and email notifications.
+</Note>
+
+### CELERY_BROKER_URL
+
+<ParamField path="CELERY_BROKER_URL" type="string" required>
+  Redis connection URL for Celery message broker.
+</ParamField>
+
+```bash
+CELERY_BROKER_URL=redis://localhost:6379/0
+```
+
+### CELERY_RESULT_BACKEND
+
+<ParamField path="CELERY_RESULT_BACKEND" type="string" required>
+  Backend for storing task results.
+</ParamField>
+
+```bash
+CELERY_RESULT_BACKEND=redis://localhost:6379/0
+```
+
+## Email Configuration (Optional)
+
+<Note>
+Required for notification features and password reset functionality.
+</Note>
+
+### EMAIL_BACKEND
+
+```bash
+# Development (console output)
+EMAIL_BACKEND=django.core.mail.backends.console.EmailBackend
+
+# Production (SMTP)
+EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend
+```
+
+### SMTP Settings
+
+```bash
+EMAIL_HOST=smtp.gmail.com
+EMAIL_PORT=587
+EMAIL_USE_TLS=True
+EMAIL_HOST_USER=your-email@gmail.com
+EMAIL_HOST_PASSWORD=your-app-password
+DEFAULT_FROM_EMAIL=noreply@auditoriapp.com
+```
+
+## API Documentation
+
+### SPECTACULAR_SETTINGS
+
+Configured in code (`settings.py:156-161`):
+
+```python
+SPECTACULAR_SETTINGS = {
+    'TITLE': 'Auditoriapp API',
+    'DESCRIPTION': 'Documentación de la API para el sistema SaaS de gestión de comunidades y auditoría.',
+    'VERSION': '1.0.0',
+    'SERVE_INCLUDE_SCHEMA': False,
+}
+```
+
+## Complete .env Example
+
+<CodeGroup>
+```bash Development
+# Django Core
+SECRET_KEY="django-insecure-development-key"
+DEBUG=True
+ALLOWED_HOSTS=localhost,127.0.0.1
+
+# Database
+DATABASE_URL=postgresql://postgres:postgres@localhost:5432/auditoriapp_dev
+
+# JWT Settings
+JWT_ACCESS_TOKEN_LIFETIME=60
+JWT_REFRESH_TOKEN_LIFETIME=10080
+
+# CORS
+CORS_ALLOWED_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
+CORS_ALLOW_CREDENTIALS=True
+
+# Static/Media
+STATIC_URL=/static/
+MEDIA_URL=/media/
+
+# Celery
+CELERY_BROKER_URL=redis://localhost:6379/0
+CELERY_RESULT_BACKEND=redis://localhost:6379/0
+
+# Email (Development)
+EMAIL_BACKEND=django.core.mail.backends.console.EmailBackend
+```
+
+```bash Production
+# Django Core
+SECRET_KEY="your-production-secret-key-generated-securely"
+DEBUG=False
+ALLOWED_HOSTS=auditoriapp.com,www.auditoriapp.com,api.auditoriapp.com
+
+# Database
+DATABASE_URL=postgresql://prod_user:secure_password@db.example.com:5432/auditoriapp_prod
+
+# JWT Settings
+JWT_ACCESS_TOKEN_LIFETIME=30
+JWT_REFRESH_TOKEN_LIFETIME=1440
+
+# CORS
+CORS_ALLOWED_ORIGINS=https://auditoriapp.com,https://www.auditoriapp.com
+CORS_ALLOW_CREDENTIALS=True
+
+# Static/Media (if using cloud storage)
+STATIC_URL=https://cdn.auditoriapp.com/static/
+MEDIA_URL=https://cdn.auditoriapp.com/media/
+AWS_ACCESS_KEY_ID=your_key
+AWS_SECRET_ACCESS_KEY=your_secret
+AWS_STORAGE_BUCKET_NAME=auditoriapp-media
+
+# Celery
+CELERY_BROKER_URL=redis://redis.example.com:6379/0
+CELERY_RESULT_BACKEND=redis://redis.example.com:6379/0
+
+# Email (Production SMTP)
+EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend
+EMAIL_HOST=smtp.sendgrid.net
+EMAIL_PORT=587
+EMAIL_USE_TLS=True
+EMAIL_HOST_USER=apikey
+EMAIL_HOST_PASSWORD=your_sendgrid_api_key
+DEFAULT_FROM_EMAIL=noreply@auditoriapp.com
+
+# Security
+SECURE_SSL_REDIRECT=True
+SESSION_COOKIE_SECURE=True
+CSRF_COOKIE_SECURE=True
+SECURE_HSTS_SECONDS=31536000
+```
+
+```bash cPanel
+# Django Core
+SECRET_KEY="your-cpanel-secret-key"
+DEBUG=False
+ALLOWED_HOSTS=yourdomain.com,www.yourdomain.com
+
+# Database (cPanel MySQL)
+DATABASE_URL=mysql://cpanel_user:password@localhost/cpanel_auditoriapp
+
+# JWT Settings
+JWT_ACCESS_TOKEN_LIFETIME=60
+JWT_REFRESH_TOKEN_LIFETIME=10080
+
+# CORS
+CORS_ALLOWED_ORIGINS=https://yourdomain.com
+CORS_ALLOW_CREDENTIALS=True
+
+# Static/Media (local paths)
+STATIC_ROOT=/home/username/public_html/static
+MEDIA_ROOT=/home/username/public_html/media
+STATIC_URL=/static/
+MEDIA_URL=/media/
+```
+</CodeGroup>
+
+## Security Best Practices
+
+<Warning>
+Follow these security guidelines for production deployments:
+</Warning>
+
+1. **Never reuse SECRET_KEY** across environments
+2. **Always set DEBUG=False** in production
+3. **Use HTTPS** and enable security headers
+4. **Restrict ALLOWED_HOSTS** to your actual domains
+5. **Use environment-specific .env files** - never commit secrets to git
+6. **Rotate secrets regularly** - especially after team member changes
+7. **Use strong database passwords** - minimum 20 characters
+8. **Enable database SSL** connections when available
+9. **Limit CORS_ALLOWED_ORIGINS** to trusted domains only
+10. **Store sensitive files outside** web root (MEDIA_ROOT)
+
+## Loading Environment Variables
+
+Auditoriapp uses `python-decouple` for environment management:
+
+```python Example Usage in settings.py
+from decouple import config
+
+SECRET_KEY = config('SECRET_KEY')
+DEBUG = config('DEBUG', default=False, cast=bool)
+ALLOWED_HOSTS = config('ALLOWED_HOSTS', default='').split(',')
+```
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Database Setup" icon="database" href="/deployment/database-setup">
+    Configure your database and run migrations
+  </Card>
+  <Card title="Production Deployment" icon="rocket" href="/deployment/production">
+    Complete the production deployment checklist
+  </Card>
+</CardGroup>

@@ -1,0 +1,231 @@
+---
+title: 'Beneficiaries'
+description: 'Manage beneficiaries associated with communities in Auditoriapp'
+---
+
+## Overview
+
+The Beneficiaries API allows you to manage beneficiaries who are members of communities. Each beneficiary is linked to a community and includes personal identification information.
+
+## Endpoints
+
+### List Beneficiaries
+
+<api method="GET" endpoint="/api/beneficiarios/beneficiarios/" auth="required">
+  Retrieve a list of all beneficiaries.
+</api>
+
+**Response**
+
+<ResponseField name="id" type="integer">
+  Unique identifier for the beneficiary
+</ResponseField>
+
+<ResponseField name="nombre" type="string">
+  Full name of the beneficiary
+</ResponseField>
+
+<ResponseField name="rut" type="string">
+  Chilean national identification number (RUT)
+</ResponseField>
+
+<ResponseField name="tipo" type="string">
+  Type of beneficiary (default: "general")
+</ResponseField>
+
+<ResponseField name="comunidad" type="integer">
+  ID of the associated community
+</ResponseField>
+
+**Example Response**
+
+```json
+[
+  {
+    "id": 1,
+    "nombre": "María González Pérez",
+    "rut": "12345678-9",
+    "tipo": "general",
+    "comunidad": 3
+  },
+  {
+    "id": 2,
+    "nombre": "Juan Carlos Ramírez",
+    "rut": "98765432-1",
+    "tipo": "prioritario",
+    "comunidad": 3
+  }
+]
+```
+
+### Create Beneficiary
+
+<api method="POST" endpoint="/api/beneficiarios/beneficiarios/" auth="required">
+  Create a new beneficiary.
+</api>
+
+**Request Body**
+
+<ParamField body="nombre" type="string" required>
+  Full name of the beneficiary (max 255 characters)
+</ParamField>
+
+<ParamField body="rut" type="string" required>
+  Chilean national identification number (RUT) (max 12 characters)
+</ParamField>
+
+<ParamField body="comunidad" type="integer" required>
+  ID of the community to which the beneficiary belongs
+</ParamField>
+
+<ParamField body="tipo" type="string">
+  Type of beneficiary (default: "general", max 50 characters)
+</ParamField>
+
+**Example Request**
+
+```json
+{
+  "nombre": "Ana María Torres",
+  "rut": "15234567-8",
+  "comunidad": 5,
+  "tipo": "general"
+}
+```
+
+**Example Response**
+
+```json
+{
+  "id": 3,
+  "nombre": "Ana María Torres",
+  "rut": "15234567-8",
+  "tipo": "general",
+  "comunidad": 5
+}
+```
+
+### Retrieve Beneficiary
+
+<api method="GET" endpoint="/api/beneficiarios/beneficiarios/{id}/" auth="required">
+  Retrieve a specific beneficiary by ID.
+</api>
+
+**Path Parameters**
+
+<ParamField path="id" type="integer" required>
+  The ID of the beneficiary to retrieve
+</ParamField>
+
+**Example Response**
+
+```json
+{
+  "id": 1,
+  "nombre": "María González Pérez",
+  "rut": "12345678-9",
+  "tipo": "general",
+  "comunidad": 3
+}
+```
+
+### Update Beneficiary
+
+<api method="PUT" endpoint="/api/beneficiarios/beneficiarios/{id}/" auth="required">
+  Update a beneficiary's information.
+</api>
+
+**Path Parameters**
+
+<ParamField path="id" type="integer" required>
+  The ID of the beneficiary to update
+</ParamField>
+
+**Request Body**
+
+<ParamField body="nombre" type="string" required>
+  Full name of the beneficiary (max 255 characters)
+</ParamField>
+
+<ParamField body="rut" type="string" required>
+  Chilean national identification number (RUT) (max 12 characters)
+</ParamField>
+
+<ParamField body="comunidad" type="integer" required>
+  ID of the community to which the beneficiary belongs
+</ParamField>
+
+<ParamField body="tipo" type="string">
+  Type of beneficiary (default: "general", max 50 characters)
+</ParamField>
+
+**Example Request**
+
+```json
+{
+  "nombre": "María González Pérez",
+  "rut": "12345678-9",
+  "tipo": "prioritario",
+  "comunidad": 3
+}
+```
+
+### Partial Update Beneficiary
+
+<api method="PATCH" endpoint="/api/beneficiarios/beneficiarios/{id}/" auth="required">
+  Partially update a beneficiary's information.
+</api>
+
+**Path Parameters**
+
+<ParamField path="id" type="integer" required>
+  The ID of the beneficiary to update
+</ParamField>
+
+**Request Body**
+
+<ParamField body="nombre" type="string">
+  Full name of the beneficiary (max 255 characters)
+</ParamField>
+
+<ParamField body="rut" type="string">
+  Chilean national identification number (RUT) (max 12 characters)
+</ParamField>
+
+<ParamField body="comunidad" type="integer">
+  ID of the community to which the beneficiary belongs
+</ParamField>
+
+<ParamField body="tipo" type="string">
+  Type of beneficiary (max 50 characters)
+</ParamField>
+
+**Example Request**
+
+```json
+{
+  "tipo": "prioritario"
+}
+```
+
+### Delete Beneficiary
+
+<api method="DELETE" endpoint="/api/beneficiarios/beneficiarios/{id}/" auth="required">
+  Delete a beneficiary.
+</api>
+
+**Path Parameters**
+
+<ParamField path="id" type="integer" required>
+  The ID of the beneficiary to delete
+</ParamField>
+
+**Response**
+
+Returns `204 No Content` on successful deletion.
+
+## Notes
+
+- Deleting a beneficiary will cascade delete, meaning it will remove the beneficiary from the associated community.
+- The RUT field should follow the Chilean RUT format (e.g., "12345678-9").
+- All endpoints require authentication via JWT token.

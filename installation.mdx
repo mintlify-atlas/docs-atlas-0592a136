@@ -1,0 +1,801 @@
+---
+title: Installation
+description: Detailed installation and configuration guide for Auditoriapp development environment
+---
+
+# Installation Guide
+
+This comprehensive guide covers setting up a complete development environment for Auditoriapp, including database configuration, environment variables, and production considerations.
+
+<Note>
+  For a quick local setup with SQLite, see the [Quick Start](/quickstart) guide. This installation guide is for developers who need full database configuration and production-ready setup.
+</Note>
+
+## System Requirements
+
+### Minimum Requirements
+
+<CardGroup cols={2}>
+  <Card title="Python" icon="python">
+    **Version**: 3.8 or higher
+    
+    **Recommended**: 3.11+
+  </Card>
+  <Card title="Node.js" icon="node-js">
+    **Version**: 16.0 or higher
+    
+    **Recommended**: 18+ LTS
+  </Card>
+  <Card title="Database" icon="database">
+    **Options**: PostgreSQL 12+, MySQL 8+, or SQLite 3
+    
+    **Recommended**: PostgreSQL 14+
+  </Card>
+  <Card title="RAM" icon="memory">
+    **Minimum**: 2GB
+    
+    **Recommended**: 4GB+
+  </Card>
+</CardGroup>
+
+### Supported Operating Systems
+
+- Linux (Ubuntu 20.04+, Debian 10+, CentOS 8+)
+- macOS 11+ (Big Sur or later)
+- Windows 10/11 with WSL2 (recommended) or native
+
+## Backend Installation
+
+### Step 1: Clone Repository
+
+```bash
+git clone https://github.com/yourusername/auditoriapp.git
+cd auditoriapp/backend
+```
+
+### Step 2: Create Virtual Environment
+
+<CodeGroup>
+```bash Linux/macOS
+python3 -m venv venv
+source venv/bin/activate
+```
+
+```bash Windows (CMD)
+python -m venv venv
+venv\Scripts\activate.bat
+```
+
+```bash Windows (PowerShell)
+python -m venv venv
+venv\Scripts\Activate.ps1
+```
+
+```bash Windows (Git Bash)
+python -m venv venv
+source venv/Scripts/activate
+```
+</CodeGroup>
+
+<Warning>
+  Always activate the virtual environment before installing packages or running Django commands. You should see `(venv)` in your terminal prompt.
+</Warning>
+
+### Step 3: Install Dependencies
+
+```bash
+pip install --upgrade pip
+pip install -r requirements.txt
+```
+
+#### Core Dependencies Installed
+
+The `requirements.txt` file includes:
+
+<AccordionGroup>
+  <Accordion title="Django Core (5.0.7)">
+    - **Django**: Web framework
+    - **djangorestframework**: RESTful API support
+    - **django-cors-headers**: Cross-origin resource sharing
+    - **django-filter**: Filtering support for querysets
+  </Accordion>
+
+  <Accordion title="Authentication (JWT)">
+    - **djangorestframework-simplejwt**: JSON Web Token authentication
+    - Access token lifetime: 60 minutes
+    - Refresh token lifetime: 7 days
+    - Token rotation and blacklisting enabled
+  </Accordion>
+
+  <Accordion title="Database Drivers">
+    - **PyMySQL**: MySQL driver (Windows-compatible)
+    - **mysqlclient**: Native MySQL client
+    - SQLite3 included with Python
+  </Accordion>
+
+  <Accordion title="File Management">
+    - **Pillow**: Image processing and validation
+    - Support for PDF, PNG, JPG uploads
+  </Accordion>
+
+  <Accordion title="API Documentation">
+    - **drf-spectacular**: OpenAPI 3.0 schema generation
+    - **drf-spectacular-sidecar**: Static assets for Swagger UI
+  </Accordion>
+
+  <Accordion title="Data Export">
+    - **openpyxl**: Excel file generation
+    - **reportlab**: PDF report creation
+  </Accordion>
+
+  <Accordion title="Background Tasks (Optional)">
+    - **celery**: Distributed task queue
+    - **redis**: Message broker
+    - **django-celery-beat**: Periodic task scheduler
+  </Accordion>
+
+  <Accordion title="Development Tools">
+    - **django-debug-toolbar**: SQL query analysis
+    - **django-extensions**: Additional management commands
+    - **black**: Code formatter
+    - **flake8**: Linting
+  </Accordion>
+
+  <Accordion title="Testing">
+    - **pytest-django**: Testing framework
+    - **factory-boy**: Test data generation
+    - **coverage**: Code coverage analysis
+  </Accordion>
+
+  <Accordion title="Production">
+    - **gunicorn**: WSGI HTTP server
+    - **whitenoise**: Static file serving
+  </Accordion>
+</AccordionGroup>
+
+### Step 4: Database Configuration
+
+<Tabs>
+  <Tab title="SQLite (Development)">
+    SQLite is configured by default and requires no additional setup.
+
+    ```python backend/auditoriapp/settings.py
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.sqlite3",
+            "NAME": BASE_DIR / "db.sqlite3",
+        }
+    }
+    ```
+
+    <Note>
+      SQLite is perfect for development but not recommended for production with multiple concurrent users.
+    </Note>
+  </Tab>
+
+  <Tab title="PostgreSQL (Recommended)">
+    #### Install PostgreSQL
+
+    <CodeGroup>
+    ```bash Ubuntu/Debian
+    sudo apt update
+    sudo apt install postgresql postgresql-contrib
+    sudo systemctl start postgresql
+    ```
+
+    ```bash macOS (Homebrew)
+    brew install postgresql@14
+    brew services start postgresql@14
+    ```
+
+    ```bash Windows
+    # Download installer from postgresql.org
+    # Or use chocolatey:
+    choco install postgresql
+    ```
+    </CodeGroup>
+
+    #### Create Database and User
+
+    ```bash
+    sudo -u postgres psql
+    ```
+
+    ```sql
+    CREATE DATABASE auditoria_db;
+    CREATE USER auditoria_user WITH PASSWORD 'your_secure_password';
+    ALTER ROLE auditoria_user SET client_encoding TO 'utf8';
+    ALTER ROLE auditoria_user SET default_transaction_isolation TO 'read committed';
+    ALTER ROLE auditoria_user SET timezone TO 'UTC';
+    GRANT ALL PRIVILEGES ON DATABASE auditoria_db TO auditoria_user;
+    \q
+    ```
+
+    #### Install Python PostgreSQL Driver
+
+    ```bash
+    pip install psycopg2-binary
+    ```
+
+    #### Update Django Settings
+
+    Create a `.env` file or update `settings.py`:
+
+    ```python
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.postgresql",
+            "NAME": "auditoria_db",
+            "USER": "auditoria_user",
+            "PASSWORD": "your_secure_password",
+            "HOST": "localhost",
+            "PORT": "5432",
+        }
+    }
+    ```
+  </Tab>
+
+  <Tab title="MySQL">
+    #### Install MySQL
+
+    <CodeGroup>
+    ```bash Ubuntu/Debian
+    sudo apt update
+    sudo apt install mysql-server
+    sudo systemctl start mysql
+    sudo mysql_secure_installation
+    ```
+
+    ```bash macOS (Homebrew)
+    brew install mysql
+    brew services start mysql
+    ```
+
+    ```bash Windows
+    # Download installer from mysql.com
+    # Or use chocolatey:
+    choco install mysql
+    ```
+    </CodeGroup>
+
+    #### Create Database and User
+
+    ```bash
+    sudo mysql -u root -p
+    ```
+
+    ```sql
+    CREATE DATABASE auditoria_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+    CREATE USER 'auditoria_user'@'localhost' IDENTIFIED BY 'your_secure_password';
+    GRANT ALL PRIVILEGES ON auditoria_db.* TO 'auditoria_user'@'localhost';
+    FLUSH PRIVILEGES;
+    EXIT;
+    ```
+
+    #### MySQL Driver Already Included
+
+    The `requirements.txt` already includes PyMySQL and mysqlclient.
+
+    #### Update Django Settings
+
+    ```python
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.mysql",
+            "NAME": "auditoria_db",
+            "USER": "auditoria_user",
+            "PASSWORD": "your_secure_password",
+            "HOST": "localhost",
+            "PORT": "3306",
+            "OPTIONS": {
+                "charset": "utf8mb4",
+            },
+        }
+    }
+    ```
+  </Tab>
+</Tabs>
+
+### Step 5: Environment Variables
+
+Create a `.env` file in the `backend/` directory:
+
+```bash
+touch .env
+```
+
+Add the following configuration:
+
+```bash .env
+# Django Settings
+SECRET_KEY=your-secret-key-here-change-in-production
+DEBUG=True
+ALLOWED_HOSTS=localhost,127.0.0.1
+
+# Database Configuration
+DB_ENGINE=django.db.backends.postgresql  # or mysql or sqlite3
+DB_NAME=auditoria_db
+DB_USER=auditoria_user
+DB_PASSWORD=your_secure_password
+DB_HOST=localhost
+DB_PORT=5432  # or 3306 for MySQL
+
+# JWT Settings
+JWT_ACCESS_TOKEN_LIFETIME=60  # minutes
+JWT_REFRESH_TOKEN_LIFETIME=1440  # minutes (7 days)
+
+# CORS Settings
+CORS_ALLOWED_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
+
+# Email Configuration (Optional)
+EMAIL_BACKEND=django.core.mail.backends.console.EmailBackend
+EMAIL_HOST=smtp.gmail.com
+EMAIL_PORT=587
+EMAIL_USE_TLS=True
+EMAIL_HOST_USER=your-email@gmail.com
+EMAIL_HOST_PASSWORD=your-app-password
+
+# Celery/Redis (Optional)
+CELERY_BROKER_URL=redis://localhost:6379/0
+CELERY_RESULT_BACKEND=redis://localhost:6379/0
+```
+
+<Warning>
+  **Security**: Never commit `.env` files to version control. Add `.env` to your `.gitignore` file.
+</Warning>
+
+#### Using Environment Variables in Settings
+
+Install `python-decouple` (already in requirements.txt):
+
+```python backend/auditoriapp/settings.py
+from decouple import config
+
+SECRET_KEY = config('SECRET_KEY', default='django-insecure-default-key')
+DEBUG = config('DEBUG', default=False, cast=bool)
+ALLOWED_HOSTS = config('ALLOWED_HOSTS', default='').split(',')
+
+DATABASES = {
+    'default': {
+        'ENGINE': config('DB_ENGINE', default='django.db.backends.sqlite3'),
+        'NAME': config('DB_NAME', default=BASE_DIR / 'db.sqlite3'),
+        'USER': config('DB_USER', default=''),
+        'PASSWORD': config('DB_PASSWORD', default=''),
+        'HOST': config('DB_HOST', default=''),
+        'PORT': config('DB_PORT', default=''),
+    }
+}
+```
+
+### Step 6: Run Migrations
+
+```bash
+python manage.py makemigrations
+python manage.py migrate
+```
+
+This creates tables for all Django apps:
+- `usuarios` - Custom user model with roles and community association
+- `comunidades` - Communities, councils, and members
+- `proyectos` - Projects, workflow states, and progress reports
+- `periodos` - Budget periods and allocations
+- `rendiciones` - Expense renditions and validations
+- `socios` - Community partners and beneficiaries
+- `documentos` - File uploads and document management
+- `dashboard` - KPI aggregations
+- All Django built-in apps (auth, admin, sessions, etc.)
+
+### Step 7: Create Superuser
+
+```bash
+python manage.py createsuperuser
+```
+
+Follow the prompts to set:
+- Username
+- Email (optional)
+- Password
+
+### Step 8: Load Test Data (Optional)
+
+```bash
+python create_test_data.py
+```
+
+This script creates:
+
+<Steps>
+  <Step title="Communities">
+    - Lickanantay Norte
+    - Lickanantay Sur
+    - Consejo Atacameño
+  </Step>
+  <Step title="Test Users">
+    - `admin_consejo` / `123456` (Council Admin)
+    - `admin_norte` / `123456` (Community Admin - Norte)
+    - `admin_sur` / `123456` (Community Admin - Sur)
+    - `auditor1` / `123456` (Central Auditor)
+  </Step>
+  <Step title="Budget Periods">
+    - 2025 periods with $55,000,000 allocation per community
+  </Step>
+  <Step title="Sample Projects">
+    - Infrastructure projects with various states
+  </Step>
+  <Step title="Community Members">
+    - Sample socios distributed across communities
+  </Step>
+</Steps>
+
+### Step 9: Collect Static Files (Production)
+
+```bash
+python manage.py collectstatic --noinput
+```
+
+This gathers all static files (admin CSS/JS, DRF browsable API, etc.) into `staticfiles/` directory.
+
+### Step 10: Start Development Server
+
+```bash
+python manage.py runserver
+```
+
+The backend is now running at:
+- API: `http://127.0.0.1:8000/`
+- Admin: `http://127.0.0.1:8000/admin/`
+- API Docs: `http://127.0.0.1:8000/api/schema/swagger-ui/`
+
+<Check>
+  **Backend installation complete!** Test by visiting the admin panel or API docs.
+</Check>
+
+## Frontend Installation
+
+### Step 1: Navigate to Frontend Directory
+
+```bash
+cd ../frontend
+```
+
+### Step 2: Install Node Dependencies
+
+<CodeGroup>
+```bash npm
+npm install
+```
+
+```bash yarn
+yarn install
+```
+
+```bash pnpm
+pnpm install
+```
+</CodeGroup>
+
+#### Dependencies Installed
+
+**Production Dependencies:**
+- `react@19.1.1` - UI library
+- `react-dom@19.1.1` - React DOM renderer
+- `react-router-dom@7.9.4` - Client-side routing
+- `recharts@3.5.1` - Charting library for dashboards
+- `tailwindcss@4.1.17` - Utility-first CSS framework
+- `@tailwindcss/vite@4.1.17` - Vite integration
+
+**Development Dependencies:**
+- `@vitejs/plugin-react@5.0.4` - Vite React plugin
+- `vite@7.1.7` - Build tool and dev server
+- `daisyui@5.5.4` - Tailwind component library
+- `eslint@9.36.0` - Code linting
+- `autoprefixer@10.4.21` - CSS vendor prefixes
+
+### Step 3: Configure API Endpoint (Optional)
+
+If your backend runs on a different port or host, create `frontend/.env`:
+
+```bash .env
+VITE_API_URL=http://127.0.0.1:8000
+```
+
+Update API calls to use this variable:
+
+```javascript frontend/src/utils/api.js
+const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000';
+```
+
+### Step 4: Start Development Server
+
+<CodeGroup>
+```bash npm
+npm run dev
+```
+
+```bash yarn
+yarn dev
+```
+</CodeGroup>
+
+The frontend is now running at:
+- Application: `http://localhost:5173/`
+
+<Check>
+  **Frontend installation complete!** Open the URL to see the login page.
+</Check>
+
+## Verify Installation
+
+<Steps>
+  <Step title="Check Backend Health">
+    ```bash
+    curl http://127.0.0.1:8000/api/
+    ```
+    
+    Should return the Django REST Framework API root.
+  </Step>
+
+  <Step title="Test Authentication">
+    ```bash
+    curl -X POST http://127.0.0.1:8000/api/token/ \
+      -H "Content-Type: application/json" \
+      -d '{"username":"admin_consejo","password":"123456"}'
+    ```
+    
+    Should return JWT tokens:
+    ```json
+    {
+      "access": "eyJ0eXAiOiJKV1QiLCJhbGc...",
+      "refresh": "eyJ0eXAiOiJKV1QiLCJhbGc..."
+    }
+    ```
+  </Step>
+
+  <Step title="Access Admin Panel">
+    Navigate to `http://127.0.0.1:8000/admin/` and login with your superuser credentials.
+  </Step>
+
+  <Step title="Login to Frontend">
+    Open `http://localhost:5173/`, use test credentials, and verify dashboard loads with data.
+  </Step>
+</Steps>
+
+## Production Configuration
+
+### Django Production Settings
+
+Create `backend/auditoriapp/production_settings.py`:
+
+```python production_settings.py
+from .settings import *
+
+DEBUG = False
+
+ALLOWED_HOSTS = ['yourdomain.com', 'www.yourdomain.com']
+
+# Security
+SECURE_SSL_REDIRECT = True
+SESSION_COOKIE_SECURE = True
+CSRF_COOKIE_SECURE = True
+SECURE_BROWSER_XSS_FILTER = True
+SECURE_CONTENT_TYPE_NOSNIFF = True
+X_FRAME_OPTIONS = 'DENY'
+
+# Static files
+STATIC_ROOT = BASE_DIR / 'staticfiles'
+STATICFILES_STORAGE = 'whitenoise.storage.CompressedManifestStaticFilesStorage'
+
+# Database - use PostgreSQL in production
+DATABASES = {
+    'default': {
+        'ENGINE': 'django.db.backends.postgresql',
+        'NAME': config('DB_NAME'),
+        'USER': config('DB_USER'),
+        'PASSWORD': config('DB_PASSWORD'),
+        'HOST': config('DB_HOST'),
+        'PORT': config('DB_PORT', default='5432'),
+        'CONN_MAX_AGE': 600,
+    }
+}
+
+# Logging
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'handlers': {
+        'file': {
+            'level': 'ERROR',
+            'class': 'logging.FileHandler',
+            'filename': BASE_DIR / 'logs/django.log',
+        },
+    },
+    'loggers': {
+        'django': {
+            'handlers': ['file'],
+            'level': 'ERROR',
+            'propagate': True,
+        },
+    },
+}
+```
+
+### Build Frontend for Production
+
+```bash
+cd frontend
+npm run build
+```
+
+This creates an optimized production build in `frontend/dist/`.
+
+### Deploy with Gunicorn
+
+```bash
+cd backend
+gunicorn auditoriapp.wsgi:application --bind 0.0.0.0:8000 --workers 4
+```
+
+### Using Nginx (Recommended)
+
+Example Nginx configuration:
+
+```nginx /etc/nginx/sites-available/auditoriapp
+server {
+    listen 80;
+    server_name yourdomain.com;
+
+    # Frontend
+    location / {
+        root /path/to/frontend/dist;
+        try_files $uri $uri/ /index.html;
+    }
+
+    # Backend API
+    location /api/ {
+        proxy_pass http://127.0.0.1:8000;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    # Django Admin
+    location /admin/ {
+        proxy_pass http://127.0.0.1:8000;
+        proxy_set_header Host $host;
+    }
+
+    # Static files
+    location /static/ {
+        alias /path/to/backend/staticfiles/;
+    }
+
+    # Media files
+    location /media/ {
+        alias /path/to/backend/media/;
+    }
+}
+```
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="ImportError: No module named 'xxx'">
+    Ensure virtual environment is activated and dependencies are installed:
+    ```bash
+    source venv/bin/activate
+    pip install -r requirements.txt
+    ```
+  </Accordion>
+
+  <Accordion title="Database connection errors">
+    1. Verify database is running: `sudo systemctl status postgresql`
+    2. Check credentials in `.env` file
+    3. Ensure database and user exist
+    4. Test connection: `psql -U auditoria_user -d auditoria_db -h localhost`
+  </Accordion>
+
+  <Accordion title="CORS errors in browser console">
+    Update `settings.py`:
+    ```python
+    CORS_ALLOWED_ORIGINS = [
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+    ]
+    CORS_ALLOW_CREDENTIALS = True
+    ```
+    
+    Restart Django server after changes.
+  </Accordion>
+
+  <Accordion title="Static files not loading">
+    Run collectstatic:
+    ```bash
+    python manage.py collectstatic --noinput
+    ```
+    
+    Ensure `STATIC_URL` and `STATIC_ROOT` are configured correctly.
+  </Accordion>
+
+  <Accordion title="Permission denied on Linux/macOS">
+    File permissions issue. Fix with:
+    ```bash
+    chmod +x manage.py
+    chmod -R 755 media/
+    ```
+  </Accordion>
+
+  <Accordion title="Port already in use">
+    Find and kill the process:
+    ```bash
+    # Linux/macOS
+    lsof -ti:8000 | xargs kill -9
+    
+    # Windows
+    netstat -ano | findstr :8000
+    taskkill /PID <PID> /F
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="API Documentation" icon="book" href="/api-reference">
+    Explore available endpoints and data models
+  </Card>
+  <Card title="User Guide" icon="user" href="/guides/community-admin">
+    Learn how to use Auditoriapp features
+  </Card>
+  <Card title="Deployment" icon="rocket" href="/deployment/overview">
+    Deploy to production environments
+  </Card>
+  <Card title="Contributing" icon="code-pull-request" href="/deployment/overview">
+    Contribute to Auditoriapp development
+  </Card>
+</CardGroup>
+
+## Development Tools
+
+### Django Extensions
+
+```bash
+# Shell with auto-imports
+python manage.py shell_plus
+
+# Generate ERD diagram
+python manage.py graph_models -a -o models.png
+
+# Show URLs
+python manage.py show_urls
+```
+
+### Testing
+
+```bash
+# Run all tests
+pytest
+
+# Run with coverage
+pytest --cov=. --cov-report=html
+
+# Run specific test file
+pytest usuarios/tests/test_models.py
+```
+
+### Code Quality
+
+```bash
+# Format code with Black
+black .
+
+# Lint with flake8
+flake8 .
+
+# Frontend linting
+npm run lint
+```
+
+<Check>
+  Installation complete! You now have a fully configured Auditoriapp development environment.
+</Check>

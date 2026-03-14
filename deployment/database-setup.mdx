@@ -1,0 +1,586 @@
+---
+title: 'Database Setup'
+description: 'Configure PostgreSQL or MySQL database and run migrations'
+icon: 'database'
+---
+
+## Database Options
+
+Auditoriapp supports two production-ready database systems:
+
+<CardGroup cols={2}>
+  <Card title="PostgreSQL" icon="elephant">
+    **Recommended** - Best performance, advanced features, better Django support
+  </Card>
+  <Card title="MySQL" icon="database">
+    Compatible - Good for cPanel environments and existing MySQL infrastructure
+  </Card>
+</CardGroup>
+
+<Note>
+The default development configuration uses SQLite for quick setup, but this is **NOT recommended for production**.
+</Note>
+
+## PostgreSQL Setup (Recommended)
+
+### Installation
+
+<CodeGroup>
+```bash Ubuntu/Debian
+sudo apt update
+sudo apt install postgresql postgresql-contrib libpq-dev
+sudo systemctl start postgresql
+sudo systemctl enable postgresql
+```
+
+```bash macOS (Homebrew)
+brew install postgresql@15
+brew services start postgresql@15
+```
+
+```bash Docker
+docker run -d \
+  --name auditoriapp-postgres \
+  -e POSTGRES_DB=auditoriapp \
+  -e POSTGRES_USER=auditoriapp_user \
+  -e POSTGRES_PASSWORD=secure_password \
+  -p 5432:5432 \
+  -v postgres_data:/var/lib/postgresql/data \
+  postgres:15-alpine
+```
+</CodeGroup>
+
+### Create Database and User
+
+```bash Access PostgreSQL
+sudo -u postgres psql
+```
+
+```sql Create Database
+-- Create user
+CREATE USER auditoriapp_user WITH PASSWORD 'secure_password_here';
+
+-- Create database
+CREATE DATABASE auditoriapp OWNER auditoriapp_user;
+
+-- Grant privileges
+GRANT ALL PRIVILEGES ON DATABASE auditoriapp TO auditoriapp_user;
+
+-- Grant schema privileges (PostgreSQL 15+)
+\c auditoriapp
+GRANT ALL ON SCHEMA public TO auditoriapp_user;
+GRANT CREATE ON SCHEMA public TO auditoriapp_user;
+
+-- Exit
+\q
+```
+
+### Install Python Dependencies
+
+```bash
+pip install psycopg2-binary  # For development
+# OR
+pip install psycopg2  # For production (requires pg_config)
+```
+
+### Configure Django Settings
+
+<CodeGroup>
+```bash Using DATABASE_URL (Recommended)
+DATABASE_URL=postgresql://auditoriapp_user:secure_password_here@localhost:5432/auditoriapp
+```
+
+```python Using settings.py
+import dj_database_url
+from decouple import config
+
+DATABASES = {
+    'default': dj_database_url.config(
+        default=config('DATABASE_URL')
+    )
+}
+```
+
+```python Manual Configuration
+DATABASES = {
+    'default': {
+        'ENGINE': 'django.db.backends.postgresql',
+        'NAME': 'auditoriapp',
+        'USER': 'auditoriapp_user',
+        'PASSWORD': 'secure_password_here',
+        'HOST': 'localhost',
+        'PORT': '5432',
+    }
+}
+```
+</CodeGroup>
+
+## MySQL Setup
+
+### Installation
+
+<CodeGroup>
+```bash Ubuntu/Debian
+sudo apt update
+sudo apt install mysql-server libmysqlclient-dev
+sudo systemctl start mysql
+sudo systemctl enable mysql
+sudo mysql_secure_installation
+```
+
+```bash macOS (Homebrew)
+brew install mysql
+brew services start mysql
+mysql_secure_installation
+```
+
+```bash Docker
+docker run -d \
+  --name auditoriapp-mysql \
+  -e MYSQL_DATABASE=auditoriapp \
+  -e MYSQL_USER=auditoriapp_user \
+  -e MYSQL_PASSWORD=secure_password \
+  -e MYSQL_ROOT_PASSWORD=root_password \
+  -p 3306:3306 \
+  -v mysql_data:/var/lib/mysql \
+  mysql:8.0
+```
+</CodeGroup>
+
+### Create Database and User
+
+```bash Access MySQL
+sudo mysql -u root -p
+```
+
+```sql Create Database
+-- Create database
+CREATE DATABASE auditoriapp CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+-- Create user
+CREATE USER 'auditoriapp_user'@'localhost' IDENTIFIED BY 'secure_password_here';
+
+-- Grant privileges
+GRANT ALL PRIVILEGES ON auditoriapp.* TO 'auditoriapp_user'@'localhost';
+FLUSH PRIVILEGES;
+
+-- Verify
+SHOW DATABASES;
+SELECT User, Host FROM mysql.user;
+
+-- Exit
+EXIT;
+```
+
+<Note>
+The `utf8mb4` character set is required for full Unicode support, including emojis in project descriptions.
+</Note>
+
+### Install Python Dependencies
+
+Auditoriapp's `requirements.txt` includes both MySQL drivers:
+
+```txt requirements.txt
+PyMySQL==1.1.1
+mysqlclient==2.2.7
+```
+
+<CodeGroup>
+```bash For Development (PyMySQL)
+pip install PyMySQL
+```
+
+```bash For Production (mysqlclient)
+# Ubuntu/Debian
+sudo apt install libmysqlclient-dev python3-dev
+pip install mysqlclient
+
+# macOS
+brew install mysql-client
+export PATH="/usr/local/opt/mysql-client/bin:$PATH"
+pip install mysqlclient
+```
+</CodeGroup>
+
+### Configure Django Settings
+
+<CodeGroup>
+```bash Using DATABASE_URL
+DATABASE_URL=mysql://auditoriapp_user:secure_password_here@localhost:3306/auditoriapp
+```
+
+```python Manual Configuration
+DATABASES = {
+    'default': {
+        'ENGINE': 'django.db.backends.mysql',
+        'NAME': 'auditoriapp',
+        'USER': 'auditoriapp_user',
+        'PASSWORD': 'secure_password_here',
+        'HOST': 'localhost',
+        'PORT': '3306',
+        'OPTIONS': {
+            'charset': 'utf8mb4',
+            'init_command': "SET sql_mode='STRICT_TRANS_TABLES'",
+        },
+    }
+}
+```
+</CodeGroup>
+
+## cPanel Database Setup
+
+<Note>
+For shared hosting environments using cPanel's MySQL Database Wizard.
+</Note>
+
+### Steps
+
+1. **Login to cPanel** and navigate to "MySQL Database Wizard"
+
+2. **Create Database**:
+   - Database Name: `auditoriapp` (cPanel will prefix with your username)
+   - Note the full name: e.g., `cpanel_user_auditoriapp`
+
+3. **Create Database User**:
+   - Username: `auditoriapp_admin`
+   - Password: Generate strong password (20+ characters)
+   - Save credentials securely
+
+4. **Grant Privileges**:
+   - Select "ALL PRIVILEGES"
+   - Click "Next Step"
+
+5. **Configure .env**:
+   ```bash
+   DATABASE_URL=mysql://cpanel_user_auditoriapp_admin:password@localhost/cpanel_user_auditoriapp
+   ```
+
+<Warning>
+cPanel databases have a prefix (usually your username). Always use the full database and username in your configuration.
+</Warning>
+
+## Database Migrations
+
+### Understanding Migrations
+
+Auditoriapp includes migrations for all Django apps:
+
+- `usuarios` - Custom user model and roles
+- `comunidades` - Community/tenant management
+- `proyectos` - Projects and approvals
+- `periodos` - Budget periods
+- `socios` - Beneficiaries/partners
+- `rendiciones` - Expense reports
+- `documentos` - Document attachments
+- `finanzas` - Financial transactions
+- And more...
+
+### Run Initial Migrations
+
+<CodeGroup>
+```bash Standard Migration
+# Navigate to backend directory
+cd backend
+
+# Activate virtual environment
+source venv/bin/activate  # Linux/macOS
+venv\Scripts\activate     # Windows
+
+# Run migrations
+python manage.py migrate
+```
+
+```bash Verbose Output
+python manage.py migrate --verbosity 2
+```
+
+```bash Check Migration Status
+python manage.py showmigrations
+```
+</CodeGroup>
+
+### Expected Output
+
+```bash
+Operations to perform:
+  Apply all migrations: admin, auth, authtoken, beneficiarios, comunidades, contenttypes, dashboard, documentos, finanzas, periodos, proyectos, rendiciones, reportes, sessions, socios, usuarios
+Running migrations:
+  Applying contenttypes.0001_initial... OK
+  Applying usuarios.0001_initial... OK
+  Applying admin.0001_initial... OK
+  Applying admin.0002_logentry_remove_auto_add... OK
+  ...
+  Applying proyectos.0001_initial... OK
+  Applying rendiciones.0001_initial... OK
+  ...
+```
+
+<Note>
+The first migration creates the custom user model (`CustomUser`), so all subsequent migrations depend on it.
+</Note>
+
+## Initial Data Setup
+
+### Create Superuser
+
+```bash Interactive
+python manage.py createsuperuser
+```
+
+```
+Username: admin
+Email: admin@auditoriapp.com
+Password: ********
+Password (again): ********
+Superuser created successfully.
+```
+
+### Load Test Data (Development Only)
+
+<Warning>
+Only use test data in development. Never load test users/data in production.
+</Warning>
+
+Based on `DEPLOYMENT_READY.md`, the system can be populated with:
+
+```python Create Test Users
+python manage.py shell
+```
+
+```python Shell Commands
+from usuarios.models import CustomUser
+from comunidades.models import Comunidad
+from periodos.models import Periodo
+
+# Create communities
+norte = Comunidad.objects.create(nombre="Lickanantay Norte")
+sur = Comunidad.objects.create(nombre="Lickanantay Sur")
+consejo = Comunidad.objects.create(nombre="Consejo Atacameño")
+
+# Create admin users
+CustomUser.objects.create_user(
+    username='admin_consejo',
+    password='123456',
+    rol='admin_consejo',
+    email='admin_consejo@example.com'
+)
+
+CustomUser.objects.create_user(
+    username='admin_norte',
+    password='123456',
+    rol='admin_comunidad',
+    comunidad=norte,
+    email='admin_norte@example.com'
+)
+
+# Create budget period
+Periodo.objects.create(
+    anio=2025,
+    comunidad=norte,
+    monto_total=55000000,
+    monto_disponible=55000000
+)
+
+print("Test data created successfully!")
+```
+
+### Verify Database Setup
+
+```bash Test Database Connection
+python manage.py dbshell
+```
+
+<CodeGroup>
+```sql PostgreSQL Check
+-- List all tables
+\dt
+
+-- Count users
+SELECT COUNT(*) FROM usuarios_customuser;
+
+-- Check migrations
+SELECT app, name FROM django_migrations ORDER BY applied DESC LIMIT 10;
+
+-- Exit
+\q
+```
+
+```sql MySQL Check
+-- List all tables
+SHOW TABLES;
+
+-- Count users
+SELECT COUNT(*) FROM usuarios_customuser;
+
+-- Check migrations
+SELECT app, name FROM django_migrations ORDER BY applied DESC LIMIT 10;
+
+-- Exit
+EXIT;
+```
+</CodeGroup>
+
+## Database Backup and Restore
+
+### PostgreSQL Backup
+
+```bash Create Backup
+# Full database backup
+pg_dump -U auditoriapp_user -h localhost auditoriapp > backup_$(date +%Y%m%d_%H%M%S).sql
+
+# Compressed backup
+pg_dump -U auditoriapp_user -h localhost auditoriapp | gzip > backup_$(date +%Y%m%d_%H%M%S).sql.gz
+```
+
+```bash Restore Backup
+# From SQL file
+psql -U auditoriapp_user -h localhost auditoriapp < backup_20260314_120000.sql
+
+# From compressed file
+gunzip -c backup_20260314_120000.sql.gz | psql -U auditoriapp_user -h localhost auditoriapp
+```
+
+### MySQL Backup
+
+```bash Create Backup
+# Full database backup
+mysqldump -u auditoriapp_user -p auditoriapp > backup_$(date +%Y%m%d_%H%M%S).sql
+
+# Compressed backup
+mysqldump -u auditoriapp_user -p auditoriapp | gzip > backup_$(date +%Y%m%d_%H%M%S).sql.gz
+```
+
+```bash Restore Backup
+# From SQL file
+mysql -u auditoriapp_user -p auditoriapp < backup_20260314_120000.sql
+
+# From compressed file
+gunzip -c backup_20260314_120000.sql.gz | mysql -u auditoriapp_user -p auditoriapp
+```
+
+### Automated Backups
+
+<Note>
+Set up automated daily backups using cron (Linux) or Task Scheduler (Windows).
+</Note>
+
+```bash Cron Job Example
+# Edit crontab
+crontab -e
+
+# Add daily backup at 2 AM
+0 2 * * * /path/to/backup_script.sh >> /var/log/auditoriapp_backup.log 2>&1
+```
+
+```bash backup_script.sh
+#!/bin/bash
+BACKUP_DIR="/backups/auditoriapp"
+DATE=$(date +%Y%m%d_%H%M%S)
+
+# Create backup directory
+mkdir -p $BACKUP_DIR
+
+# PostgreSQL backup
+pg_dump -U auditoriapp_user auditoriapp | gzip > $BACKUP_DIR/db_$DATE.sql.gz
+
+# Keep only last 30 days
+find $BACKUP_DIR -name "db_*.sql.gz" -mtime +30 -delete
+
+echo "Backup completed: $DATE"
+```
+
+## Database Performance Optimization
+
+### PostgreSQL Optimization
+
+```sql Create Indexes
+-- Index frequently queried fields
+CREATE INDEX idx_proyecto_comunidad ON proyectos_proyecto(comunidad_id);
+CREATE INDEX idx_proyecto_estado ON proyectos_proyecto(estado);
+CREATE INDEX idx_periodo_anio ON periodos_periodo(anio);
+CREATE INDEX idx_user_comunidad ON usuarios_customuser(comunidad_id);
+```
+
+```bash Vacuum and Analyze
+# Analyze database statistics
+psql -U auditoriapp_user -d auditoriapp -c "ANALYZE;"
+
+# Vacuum to reclaim space
+psql -U auditoriapp_user -d auditoriapp -c "VACUUM;"
+```
+
+### MySQL Optimization
+
+```sql Optimize Tables
+-- Check table status
+SHOW TABLE STATUS;
+
+-- Optimize all tables
+OPTIMIZE TABLE usuarios_customuser, proyectos_proyecto, periodos_periodo;
+
+-- Analyze tables
+ANALYZE TABLE usuarios_customuser, proyectos_proyecto;
+```
+
+## Troubleshooting
+
+### Common Issues
+
+<AccordionGroup>
+  <Accordion title="Connection Refused">
+    **Symptoms**: `django.db.utils.OperationalError: could not connect to server`
+    
+    **Solutions**:
+    - Verify database service is running: `sudo systemctl status postgresql`
+    - Check host/port in DATABASE_URL
+    - Verify firewall rules allow connections
+    - For PostgreSQL, check `pg_hba.conf` for access permissions
+  </Accordion>
+
+  <Accordion title="Authentication Failed">
+    **Symptoms**: `django.db.utils.OperationalError: FATAL: password authentication failed`
+    
+    **Solutions**:
+    - Verify username and password in .env
+    - Check user exists: `psql -U postgres -c "\du"`
+    - Reset password if needed
+    - For MySQL, check user host: `SELECT User, Host FROM mysql.user;`
+  </Accordion>
+
+  <Accordion title="Migration Errors">
+    **Symptoms**: `django.db.migrations.exceptions.InconsistentMigrationHistory`
+    
+    **Solutions**:
+    - Never fake migrations in production
+    - Check migration order: `python manage.py showmigrations`
+    - Roll back problematic migration: `python manage.py migrate app_name migration_name`
+    - In development, can reset: `python manage.py migrate app_name zero` (WARNING: data loss)
+  </Accordion>
+
+  <Accordion title="Character Encoding Issues">
+    **Symptoms**: Unicode errors, emoji rendering problems
+    
+    **Solutions**:
+    - PostgreSQL: Database should use UTF8 encoding
+    - MySQL: Use `utf8mb4` character set and collation
+    - Verify: `SHOW VARIABLES LIKE 'character_set%';` (MySQL)
+    - Recreate database with correct encoding if needed
+  </Accordion>
+</AccordionGroup>
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Production Deployment" icon="rocket" href="/deployment/production">
+    Complete the production deployment checklist
+  </Card>
+  <Card title="Environment Variables" icon="key" href="/deployment/environment-variables">
+    Review all configuration options
+  </Card>
+  <Card title="User Management" icon="users" href="/concepts/roles-permissions">
+    Set up user roles and permissions
+  </Card>
+  <Card title="API Testing" icon="vial" href="/api/auth/login">
+    Test your API endpoints
+  </Card>
+</CardGroup>

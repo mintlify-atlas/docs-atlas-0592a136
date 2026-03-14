@@ -1,0 +1,90 @@
+---
+title: 'List Communities'
+openapi: 'GET /api/comunidades'
+---
+
+<RequestExample>
+```bash cURL
+curl -X GET https://api.auditoriapp.com/api/comunidades/ \
+  -H "Authorization: Bearer YOUR_TOKEN"
+```
+
+```python Python
+import requests
+
+response = requests.get(
+    "https://api.auditoriapp.com/api/comunidades/",
+    headers={"Authorization": "Bearer YOUR_TOKEN"}
+)
+print(response.json())
+```
+</RequestExample>
+
+<ResponseExample>
+```json 200 Response
+[
+  {
+    "id": 1,
+    "nombre": "Comunidad Los Robles",
+    "activa": true,
+    "creada_en": "2024-01-15T10:30:00Z",
+    "usuario": 5
+  },
+  {
+    "id": 2,
+    "nombre": "Comunidad El Valle",
+    "activa": true,
+    "creada_en": "2024-02-20T14:45:00Z",
+    "usuario": 8
+  }
+]
+```
+</ResponseExample>
+
+## Endpoint
+
+```
+GET /api/comunidades/
+```
+
+Retrieves a list of all communities. This endpoint returns all community records with their basic information.
+
+## Authentication
+
+Requires a valid Bearer token in the Authorization header.
+
+## Response Fields
+
+<ResponseField name="id" type="integer">
+  Unique identifier for the community
+</ResponseField>
+
+<ResponseField name="nombre" type="string">
+  Name of the community
+</ResponseField>
+
+<ResponseField name="activa" type="boolean">
+  Whether the community is currently active
+</ResponseField>
+
+<ResponseField name="creada_en" type="datetime">
+  Timestamp when the community was created (ISO 8601 format)
+</ResponseField>
+
+<ResponseField name="usuario" type="integer" optional>
+  ID of the user associated with this community
+</ResponseField>
+
+## Retrieve Single Community
+
+```
+GET /api/comunidades/{id}/
+```
+
+Retrieve details of a specific community by ID.
+
+### Path Parameters
+
+<ParamField path="id" type="integer" required>
+  The ID of the community to retrieve
+</ParamField>

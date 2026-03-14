@@ -1,0 +1,352 @@
+---
+title: 'Renditions'
+api: 'GET /api/rendiciones/'
+description: 'Manage expense reports and reimbursement requests for project expenditures'
+---
+
+## Overview
+
+Renditions (Rendiciones) are expense reports submitted for projects. They track spent amounts, supporting documents, and go through a review workflow from submission to payment.
+
+## List Renditions
+
+<RequestExample>
+```bash cURL
+curl -X GET "https://api.auditoriapp.com/api/rendiciones/" \
+  -H "Authorization: Bearer YOUR_TOKEN"
+```
+
+```python Python
+import requests
+
+response = requests.get(
+    "https://api.auditoriapp.com/api/rendiciones/",
+    headers={"Authorization": "Bearer YOUR_TOKEN"}
+)
+print(response.json())
+```
+</RequestExample>
+
+<ResponseExample>
+```json Response
+[
+  {
+    "id": 1,
+    "proyecto": 5,
+    "proyecto_nombre": "Reparación de Áreas Comunes",
+    "descripcion": "Materiales de construcción para reparación de muros",
+    "monto_rendido": "1500000.00",
+    "numero_documento": "FACT-001234",
+    "fecha_rendicion": "2025-03-10",
+    "documentos_adjuntos": [
+      {
+        "id": 10,
+        "nombre": "factura-materiales.pdf",
+        "tipo": "Factura",
+        "archivo": "https://api.auditoriapp.com/media/documentos/factura-materiales.pdf"
+      }
+    ],
+    "comprobante_traspaso": "https://api.auditoriapp.com/media/comprobantes_pago/transferencia-123.pdf",
+    "estado": "aprobado",
+    "observacion": "",
+    "revisor": 3,
+    "fecha_revision": "2025-03-12T14:30:00Z"
+  }
+]
+```
+</ResponseExample>
+
+### Response Fields
+
+<ResponseField name="id" type="integer">
+  Unique identifier for the rendition
+</ResponseField>
+
+<ResponseField name="proyecto" type="integer">
+  ID of the project this rendition belongs to
+</ResponseField>
+
+<ResponseField name="proyecto_nombre" type="string">
+  Name of the project (read-only)
+</ResponseField>
+
+<ResponseField name="descripcion" type="string">
+  Description of the expense
+</ResponseField>
+
+<ResponseField name="monto_rendido" type="decimal">
+  Amount being reported/reimbursed in CLP
+</ResponseField>
+
+<ResponseField name="numero_documento" type="string">
+  Invoice or receipt number
+</ResponseField>
+
+<ResponseField name="fecha_rendicion" type="date">
+  Date of the expense (YYYY-MM-DD)
+</ResponseField>
+
+<ResponseField name="documentos_adjuntos" type="array">
+  Array of attached documents (invoices, receipts, photos)
+</ResponseField>
+
+<ResponseField name="comprobante_traspaso" type="string">
+  URL to the payment transfer receipt file
+</ResponseField>
+
+<ResponseField name="estado" type="string">
+  Current status of the rendition. One of:
+  - `pendiente`: Awaiting review
+  - `aprobado`: Approved by CPA
+  - `observado`: Has observations/issues to resolve
+  - `rechazado`: Rejected
+  - `pagado`: Payment completed
+</ResponseField>
+
+<ResponseField name="observacion" type="string">
+  Comments or observations from the auditor/CPA
+</ResponseField>
+
+<ResponseField name="revisor" type="integer">
+  ID of the user who reviewed this rendition
+</ResponseField>
+
+<ResponseField name="fecha_revision" type="datetime">
+  Timestamp when the rendition was reviewed
+</ResponseField>
+
+## Create Rendition
+
+<RequestExample>
+```bash cURL
+curl -X POST "https://api.auditoriapp.com/api/rendiciones/" \
+  -H "Authorization: Bearer YOUR_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "proyecto": 5,
+    "descripcion": "Compra de materiales eléctricos",
+    "monto_rendido": "850000.00",
+    "numero_documento": "FACT-005678",
+    "fecha_rendicion": "2025-03-14",
+    "documentos_ids": [15, 16]
+  }'
+```
+
+```python Python
+import requests
+
+data = {
+    "proyecto": 5,
+    "descripcion": "Compra de materiales eléctricos",
+    "monto_rendido": "850000.00",
+    "numero_documento": "FACT-005678",
+    "fecha_rendicion": "2025-03-14",
+    "documentos_ids": [15, 16]
+}
+
+response = requests.post(
+    "https://api.auditoriapp.com/api/rendiciones/",
+    headers={"Authorization": "Bearer YOUR_TOKEN"},
+    json=data
+)
+print(response.json())
+```
+</RequestExample>
+
+### Request Body
+
+<ParamField path="proyecto" type="integer" required>
+  ID of the project this expense belongs to
+</ParamField>
+
+<ParamField path="descripcion" type="string">
+  Description of the expense or purchase
+</ParamField>
+
+<ParamField path="monto_rendido" type="decimal" required>
+  Amount spent (in CLP)
+</ParamField>
+
+<ParamField path="numero_documento" type="string">
+  Invoice or receipt number for tracking
+</ParamField>
+
+<ParamField path="fecha_rendicion" type="date" required>
+  Date when the expense occurred (YYYY-MM-DD)
+</ParamField>
+
+<ParamField path="documentos_ids" type="array">
+  Array of document IDs to attach (documents must be uploaded first)
+</ParamField>
+
+<ParamField path="comprobante_traspaso" type="file">
+  Payment transfer receipt (uploaded as multipart/form-data)
+</ParamField>
+
+## Get Rendition Details
+
+```http
+GET /api/rendiciones/{id}/
+```
+
+Retrieve details of a specific rendition.
+
+### Path Parameters
+
+<ParamField path="id" type="integer" required>
+  The ID of the rendition to retrieve
+</ParamField>
+
+## Update Rendition
+
+```http
+PUT /api/rendiciones/{id}/
+PATCH /api/rendiciones/{id}/
+```
+
+Update an existing rendition. Note that `estado`, `observacion`, `revisor`, and `fecha_revision` are read-only and can only be modified through the review action.
+
+## Delete Rendition
+
+```http
+DELETE /api/rendiciones/{id}/
+```
+
+Delete a rendition. Only allowed for renditions in `pendiente` status.
+
+## Review Rendition
+
+<RequestExample>
+```bash cURL
+curl -X POST "https://api.auditoriapp.com/api/rendiciones/{id}/revisar/" \
+  -H "Authorization: Bearer YOUR_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "estado": "aprobado",
+    "observacion": "Documentación completa y correcta"
+  }'
+```
+
+```python Python
+import requests
+
+data = {
+    "estado": "aprobado",
+    "observacion": "Documentación completa y correcta"
+}
+
+response = requests.post(
+    "https://api.auditoriapp.com/api/rendiciones/1/revisar/",
+    headers={"Authorization": "Bearer YOUR_TOKEN"},
+    json=data
+)
+print(response.json())
+```
+</RequestExample>
+
+<ResponseExample>
+```json Response
+{
+  "status": "ok",
+  "estado": "aprobado"
+}
+```
+</ResponseExample>
+
+Review and change the status of a rendition. Only users with CPA, Admin, or "CPA Revisor" roles can review renditions.
+
+### Request Body
+
+<ParamField path="estado" type="string" required>
+  New status for the rendition. Must be one of:
+  - `aprobado`: Approve the rendition
+  - `observado`: Mark as having issues to resolve
+  - `rechazado`: Reject the rendition
+</ParamField>
+
+<ParamField path="observacion" type="string">
+  Comments or observations about the review
+</ParamField>
+
+### Response
+
+<ResponseField name="status" type="string">
+  Response status ("ok" on success)
+</ResponseField>
+
+<ResponseField name="estado" type="string">
+  The new status of the rendition
+</ResponseField>
+
+### Error Responses
+
+**Insufficient Permissions (403)**
+```json
+{
+  "error": "No tiene permisos para revisar"
+}
+```
+
+**Invalid Status (400)**
+```json
+{
+  "error": "Estado inválido"
+}
+```
+
+## Filter Renditions
+
+The renditions endpoint supports filtering by query parameters:
+
+### Query Parameters
+
+<ParamField query="proyecto" type="integer">
+  Filter by project ID
+  
+  ```bash
+  GET /api/rendiciones/?proyecto=5
+  ```
+</ParamField>
+
+<ParamField query="estado" type="string">
+  Filter by rendition status
+  
+  ```bash
+  GET /api/rendiciones/?estado=pendiente
+  ```
+</ParamField>
+
+### Example: Get Pending Renditions
+
+<RequestExample>
+```bash cURL
+curl -X GET "https://api.auditoriapp.com/api/rendiciones/?estado=pendiente" \
+  -H "Authorization: Bearer YOUR_TOKEN"
+```
+
+```python Python
+import requests
+
+response = requests.get(
+    "https://api.auditoriapp.com/api/rendiciones/",
+    params={"estado": "pendiente"},
+    headers={"Authorization": "Bearer YOUR_TOKEN"}
+)
+print(response.json())
+```
+</RequestExample>
+
+## Workflow
+
+1. **Submit**: Project manager submits rendition with supporting documents
+2. **Review**: CPA/Auditor reviews and approves, observes, or rejects
+3. **Payment**: Once approved, finance marks as `pagado` after transfer
+4. **Impact**: Paid renditions affect period balance calculations
+
+## Notes
+
+- Renditions are automatically filtered by the authenticated user's community
+- Only users with CPA, Admin, or "CPA Revisor" roles can review renditions
+- The `estado`, `observacion`, `revisor`, and `fecha_revision` fields are read-only for normal updates
+- Documents should be uploaded first, then referenced by ID when creating renditions
+- Paid renditions are counted in financial period balance calculations

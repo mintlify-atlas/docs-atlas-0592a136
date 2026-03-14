@@ -1,0 +1,697 @@
+---
+title: 'Financial Tracking'
+description: 'Comprehensive guide to tracking funds, budgets, and expenses in Auditoriapp'
+---
+
+Auditoriapp provides multi-level financial tracking from community-wide budgets down to individual expense items. This guide covers all aspects of financial management and reporting.
+
+## Financial Hierarchy
+
+The system tracks finances at four levels:
+
+```
+Comunidad (Community)
+  └─ Periodo (Budget Period)
+      └─ Proyecto (Project)
+          └─ Rendicion (Rendition/Expense)
+```
+
+Each level has its own budget tracking and reporting requirements.
+
+## Budget Periods
+
+Periods define time-bound budget allocations for communities.
+
+### Period Structure
+
+```python
+# From periodos/models.py:13-27
+Periodo:
+  comunidad: [Community reference]
+  nombre: "2024 Annual Budget"
+  fecha_inicio: "2024-01-01"
+  fecha_fin: "2024-12-31"
+  monto_asignado: 5000000.00      # Allocated for this period
+  monto_anterior: 250000.00       # Carryover from previous period
+  activo: True                     # Currently active period
+```
+
+### Key Period Concepts
+
+**Total Available Budget:**
+```python
+total_available = periodo.monto_asignado + periodo.monto_anterior
+# Example: 5,000,000 + 250,000 = 5,250,000 total available
+```
+
+**Active Period**: Only one period per community can be `activo=True` at a time. The active period is determined by:
+
+```python
+# From periodos/models.py:8-11
+PeriodoManager.periodo_actual(comunidad):
+  - activo = True
+  - fecha_inicio <= today <= fecha_fin
+  - Most recent if multiple match
+```
+
+<Info>
+When a period ends, you can create a new period and carry forward any unspent balance as `monto_anterior`.
+</Info>
+
+## Project Budgets
+
+Each project has a budget allocated from the period's available funds.
+
+### Budget Allocation
+
+```python
+# From proyectos/models.py:13-24
+Proyecto:
+  periodo: [Period reference]
+  presupuesto_total: 1500000.00   # Allocated budget
+  total_rendido: 850000.00        # Amount justified via renditions
+  estado_rendicion: "En Proceso"  # Overall rendition status
+```
+
+### Budget Validation
+
+**Rule**: Sum of all project budgets ≤ Period's total available
+
+```python
+# Validation logic
+periodo = Periodo.objects.get(id=period_id)
+projects = Proyecto.objects.filter(periodo=periodo)
+
+total_allocated = projects.aggregate(
+    Sum('presupuesto_total')
+)['presupuesto_total__sum'] or 0
+
+available = periodo.monto_asignado + periodo.monto_anterior
+
+if total_allocated > available:
+    raise ValidationError(
+        f"Period overallocated: {total_allocated} > {available}"
+    )
+```
+
+<Warning>
+The system should validate budget allocation BEFORE approving projects. A project that would exceed period capacity should be sent to `observaciones` by the CPA.
+</Warning>
+
+### Project Budget Tracking
+
+**Key Metrics:**
+
+```python
+# Budget utilization
+project = Proyecto.objects.get(id=project_id)
+
+# Allocated budget
+budget = project.presupuesto_total
+
+# Amount justified through renditions
+rendered = project.total_rendido
+
+# Remaining budget
+remaining = budget - rendered
+
+# Execution percentage
+execution_pct = (rendered / budget * 100) if budget > 0 else 0
+
+# Approved but not paid
+approved_pending = project.rendicion_set.filter(
+    estado='aprobado'
+).aggregate(Sum('monto_rendido'))['monto_rendido__sum'] or 0
+
+# Actually disbursed
+paid_out = project.rendicion_set.filter(
+    estado='pagado'
+).aggregate(Sum('monto_rendido'))['monto_rendido__sum'] or 0
+```
+
+**Budget States:**
+
+| Metric | Formula | What It Means |
+|--------|---------|---------------|
+| Allocated | `presupuesto_total` | Total approved budget |
+| Justified | `total_rendido` | Expenses submitted |
+| Remaining | `presupuesto_total - total_rendido` | Available to spend |
+| Approved | Sum(estado='aprobado') | Validated expenses |
+| Paid | Sum(estado='pagado') | Money disbursed |
+| Pending | Sum(estado='pendiente') | Awaiting review |
+
+<Tip>
+**Cash Flow Planning**: The difference between "Approved" and "Paid" represents your payment pipeline. Large gaps may indicate processing delays.
+</Tip>
+
+## Expense Renditions
+
+Renditions justify individual expenses against project budgets.
+
+### Rendition Structure
+
+```python
+# From rendiciones/models.py:3-27
+Rendicion:
+  proyecto: [Project reference]
+  descripcion: "Construction materials for phase 1"
+  monto_rendido: 250000.00              # Amount being justified
+  numero_documento: "F-033-12345"       # Invoice/receipt number
+  fecha_rendicion: "2024-04-15"        # Date of expense
+  documentos_adjuntos: [Doc1, Doc2]     # Supporting documents
+  
+  # Review tracking
+  estado: "pendiente"                   # Current status
+  observacion: None                      # Auditor feedback
+  revisor: None                         # Who reviewed
+  fecha_revision: None                   # When reviewed
+  comprobante_traspaso: None            # Payment proof (optional)
+```
+
+### Rendition Lifecycle
+
+<Steps>
+  <Step title="Submission (Pendiente)">
+    Community admin submits expense:
+    
+    ```python
+    POST /api/rendiciones/
+    {
+      "proyecto": 123,
+      "monto_rendido": 250000.00,
+      "numero_documento": "F-033-12345",
+      "fecha_rendicion": "2024-04-15",
+      "descripcion": "Roofing materials - Phase 1",
+      "documentos_adjuntos": [45, 46]
+    }
+    ```
+    
+    **Financial Impact**: `proyecto.total_rendido += 250000.00`
+  </Step>
+
+  <Step title="Review (Pendiente → Aprobado/Observado/Rechazado)">
+    CPA reviews and makes decision:
+    
+    ```python
+    # From rendiciones/views.py:22-43
+    POST /api/rendiciones/{id}/revisar/
+    {
+      "estado": "aprobado",
+      "observacion": "Documentation complete"
+    }
+    ```
+    
+    **Financial Impact**: 
+    - `aprobado`: Expense validated, ready for payment
+    - `observado`: No financial impact, awaiting correction
+    - `rechazado`: Expense not valid, may need to be removed
+  </Step>
+
+  <Step title="Payment (Aprobado → Pagado)">
+    Finance team processes payment:
+    
+    ```python
+    # Update rendition
+    rendicion.estado = 'pagado'
+    rendicion.comprobante_traspaso = [upload payment proof]
+    rendicion.save()
+    ```
+    
+    **Financial Impact**: Cash disbursement to provider
+  </Step>
+</Steps>
+
+### Financial Validation Rules
+
+**1. Budget Availability Check**
+
+```python
+# Before accepting rendition submission
+project = rendicion.proyecto
+remaining = project.presupuesto_total - project.total_rendido
+
+if rendicion.monto_rendido > remaining:
+    raise ValidationError(
+        f"Rendition amount {rendicion.monto_rendido} exceeds "
+        f"remaining budget {remaining}"
+    )
+```
+
+**2. Date Range Validation**
+
+```python
+# From proyectos/models.py:18-19
+if not (project.fecha_inicio <= rendicion.fecha_rendicion <= project.fecha_fin):
+    raise ValidationError(
+        f"Rendition date {rendicion.fecha_rendicion} outside "
+        f"project period ({project.fecha_inicio} to {project.fecha_fin})"
+    )
+```
+
+**3. Project State Requirement**
+
+```python
+# Can only submit renditions for active projects
+if project.estado != 'ejecucion':
+    raise ValidationError(
+        f"Cannot submit renditions for project in state {project.estado}. "
+        "Project must be in 'ejecucion' state."
+    )
+```
+
+<Warning>
+**Critical**: Always validate budget availability BEFORE incrementing `proyecto.total_rendido`. Race conditions can cause budget overruns if multiple renditions are submitted simultaneously.
+</Warning>
+
+## Dashboard KPIs
+
+The dashboard provides real-time financial metrics.
+
+### KPI Calculation
+
+```python
+# From dashboard/views.py:10-92
+@api_view(['GET'])
+def dashboard_kpis(request):
+    comunidad = request.user.comunidad
+    proyectos_qs = Proyecto.objects.filter(comunidad=comunidad)
+    
+    # 1. Project Counts
+    total_proyectos = proyectos_qs.count()
+    activas = proyectos_qs.filter(estado='ejecucion').count()
+    cerradas = proyectos_qs.filter(estado='cierre').count()
+    
+    # 2. Financial Totals
+    presupuesto_total = proyectos_qs.aggregate(
+        Sum('presupuesto_total')
+    )['presupuesto_total__sum'] or 0
+    
+    # Paid out (completed payments)
+    total_pagado = Rendicion.objects.filter(
+        proyecto__comunidad=comunidad,
+        estado='pagado'
+    ).aggregate(
+        Sum('monto_rendido')
+    )['monto_rendido__sum'] or 0
+    
+    # All submitted renditions
+    total_rendido_ingresado = Rendicion.objects.filter(
+        proyecto__comunidad=comunidad
+    ).aggregate(
+        Sum('monto_rendido')
+    )['monto_rendido__sum'] or 0
+    
+    # Validated renditions
+    total_rendido_aprobado = Rendicion.objects.filter(
+        proyecto__comunidad=comunidad,
+        estado='aprobado'
+    ).aggregate(
+        Sum('monto_rendido')
+    )['monto_rendido__sum'] or 0
+    
+    # 3. Execution Rate
+    porcentaje_ejecucion = (
+        total_pagado / presupuesto_total * 100
+    ) if presupuesto_total > 0 else 0
+    
+    # 4. Alerts
+    rendiciones_observadas = Rendicion.objects.filter(
+        proyecto__comunidad=comunidad,
+        estado='observado'
+    ).count()
+    
+    rendiciones_pendientes = Rendicion.objects.filter(
+        proyecto__comunidad=comunidad,
+        estado='pendiente'
+    ).count()
+    
+    proyectos_atrasados = proyectos_qs.filter(
+        fecha_fin__lt=timezone.now().date()
+    ).exclude(
+        estado__in=['cierre', 'rechazado']
+    ).count()
+```
+
+### Understanding KPI Metrics
+
+**Budget Metrics:**
+
+| KPI | What It Measures | Calculation |
+|-----|------------------|-------------|
+| `presupuesto_total` | Total allocated budget | Sum of all project budgets |
+| `total_rendido` | Total expenses submitted | Sum of all rendition amounts |
+| `total_rendido_aprobado` | Validated expenses | Sum(estado='aprobado') |
+| `total_pagado` | Actual cash disbursed | Sum(estado='pagado') |
+| `porcentaje_ejecucion_fin` | Budget execution rate | (pagado / presupuesto) × 100 |
+
+**Alert Metrics:**
+
+| Alert | Meaning | Action Needed |
+|-------|---------|---------------|
+| `rendiciones_observadas` | Issues to correct | Community must fix and resubmit |
+| `rendiciones_pendientes` | Awaiting review | CPA should prioritize |
+| `proyectos_atrasados` | Past deadline | Close or extend deadline |
+
+<Info>
+**Healthy Ranges**:
+- Execution rate: 70-90% at period end (allows buffer)
+- Pending renditions: < 10% of total
+- Observed renditions: < 5% of total
+- Delayed projects: 0-2
+</Info>
+
+## Financial Reporting
+
+### Project-Level Report
+
+```python
+# Generate financial summary for a project
+def project_financial_report(project_id):
+    project = Proyecto.objects.get(id=project_id)
+    renditions = project.rendicion_set.all()
+    
+    return {
+        'project_name': project.nombre,
+        'period': project.periodo.nombre,
+        'budget': {
+            'allocated': project.presupuesto_total,
+            'rendered': project.total_rendido,
+            'remaining': project.presupuesto_total - project.total_rendido,
+            'execution_pct': (
+                project.total_rendido / project.presupuesto_total * 100
+            )
+        },
+        'renditions': {
+            'total_count': renditions.count(),
+            'pending': renditions.filter(estado='pendiente').count(),
+            'approved': renditions.filter(estado='aprobado').count(),
+            'observed': renditions.filter(estado='observado').count(),
+            'rejected': renditions.filter(estado='rechazado').count(),
+            'paid': renditions.filter(estado='pagado').count(),
+        },
+        'amounts': {
+            'pending': renditions.filter(
+                estado='pendiente'
+            ).aggregate(Sum('monto_rendido'))['monto_rendido__sum'] or 0,
+            'approved': renditions.filter(
+                estado='aprobado'
+            ).aggregate(Sum('monto_rendido'))['monto_rendido__sum'] or 0,
+            'paid': renditions.filter(
+                estado='pagado'
+            ).aggregate(Sum('monto_rendido'))['monto_rendido__sum'] or 0,
+        },
+        'timeline': {
+            'start': project.fecha_inicio,
+            'end': project.fecha_fin,
+            'days_remaining': (
+                project.fecha_fin - timezone.now().date()
+            ).days if project.fecha_fin else None,
+            'is_delayed': (
+                project.fecha_fin < timezone.now().date() 
+                and project.estado not in ['cierre']
+            )
+        }
+    }
+```
+
+### Period-Level Report
+
+```python
+# Generate financial summary for a budget period
+def period_financial_report(period_id):
+    period = Periodo.objects.get(id=period_id)
+    projects = period.proyecto_set.all()
+    
+    return {
+        'period_name': period.nombre,
+        'period_range': f"{period.fecha_inicio} to {period.fecha_fin}",
+        'budget': {
+            'assigned': period.monto_asignado,
+            'carryover': period.monto_anterior,
+            'total_available': (
+                period.monto_asignado + period.monto_anterior
+            ),
+            'allocated_to_projects': projects.aggregate(
+                Sum('presupuesto_total')
+            )['presupuesto_total__sum'] or 0,
+            'unallocated': (
+                period.monto_asignado + period.monto_anterior
+            ) - (projects.aggregate(
+                Sum('presupuesto_total')
+            )['presupuesto_total__sum'] or 0)
+        },
+        'projects': {
+            'total': projects.count(),
+            'by_state': {
+                'draft': projects.filter(estado='borrador').count(),
+                'in_review': projects.filter(
+                    estado__in=['revision_interna', 'revision_cpa']
+                ).count(),
+                'approved': projects.filter(estado='aprobado').count(),
+                'executing': projects.filter(estado='ejecucion').count(),
+                'closed': projects.filter(estado='cierre').count(),
+            }
+        },
+        'execution': {
+            'total_rendered': projects.aggregate(
+                Sum('total_rendido')
+            )['total_rendido__sum'] or 0,
+            'execution_rate': (
+                (projects.aggregate(Sum('total_rendido'))['total_rendido__sum'] or 0)
+                / (projects.aggregate(Sum('presupuesto_total'))['presupuesto_total__sum'] or 1)
+                * 100
+            )
+        }
+    }
+```
+
+### Community-Level Report
+
+```python
+# Generate multi-period summary for a community
+def community_financial_report(comunidad_id):
+    comunidad = Comunidad.objects.get(id=comunidad_id)
+    periods = comunidad.periodos.all().order_by('-fecha_inicio')
+    
+    return {
+        'community_name': comunidad.nombre,
+        'periods': [{
+            'name': p.nombre,
+            'budget_allocated': p.monto_asignado,
+            'projects_count': p.proyecto_set.count(),
+            'total_budgeted': p.proyecto_set.aggregate(
+                Sum('presupuesto_total')
+            )['presupuesto_total__sum'] or 0,
+            'total_executed': p.proyecto_set.aggregate(
+                Sum('total_rendido')
+            )['total_rendido__sum'] or 0,
+        } for p in periods],
+        'historical': {
+            'total_periods': periods.count(),
+            'total_projects': Proyecto.objects.filter(
+                comunidad=comunidad
+            ).count(),
+            'total_invested': Proyecto.objects.filter(
+                comunidad=comunidad
+            ).aggregate(
+                Sum('presupuesto_total')
+            )['presupuesto_total__sum'] or 0,
+            'total_executed': Proyecto.objects.filter(
+                comunidad=comunidad
+            ).aggregate(
+                Sum('total_rendido')
+            )['total_rendido__sum'] or 0,
+        }
+    }
+```
+
+## Financial Best Practices
+
+<AccordionGroup>
+  <Accordion title="Budget Planning">
+    **Do:**
+    - Allocate 5-10% buffer for unexpected costs
+    - Set realistic timelines that account for approval delays
+    - Plan project phasing to manage cash flow
+    - Review historical execution rates before planning
+    
+    **Don't:**
+    - Allocate 100% of period budget immediately
+    - Create overlapping projects that strain resources
+    - Set aggressive timelines that risk delays
+    - Ignore historical patterns from previous periods
+  </Accordion>
+
+  <Accordion title="Rendition Submission">
+    **Do:**
+    - Submit renditions within 15 days of expense
+    - Group related small expenses (< $10,000) into single rendition
+    - Attach all supporting documents before submission
+    - Use clear, detailed descriptions
+    
+    **Don't:**
+    - Wait until project end to submit all renditions
+    - Submit without proper documentation
+    - Combine unrelated expenses in one rendition
+    - Exceed remaining budget without approval
+  </Accordion>
+
+  <Accordion title="Budget Monitoring">
+    **Do:**
+    - Check dashboard KPIs daily
+    - Track execution rate against timeline
+    - Monitor pending renditions for cash flow planning
+    - Review observations promptly
+    
+    **Don't:**
+    - Ignore warning indicators
+    - Let renditions sit in "observed" state
+    - Allow projects to exceed deadlines without action
+    - Lose track of approved vs. paid amounts
+  </Accordion>
+
+  <Accordion title="Period Closure">
+    **Do:**
+    - Close all projects before period end
+    - Calculate accurate carryover amount
+    - Archive all financial documentation
+    - Generate final period report
+    
+    **Don't:**
+    - Create new period before closing old one
+    - Leave projects in limbo at period end
+    - Forget to account for approved-but-unpaid renditions
+    - Lose historical period data
+  </Accordion>
+</AccordionGroup>
+
+## Common Financial Issues
+
+<AccordionGroup>
+  <Accordion title="Budget Overrun">
+    **Symptom**: `total_rendido > presupuesto_total`
+    
+    **Causes**:
+    - Race condition in rendition submission
+    - Manual budget reduction after renditions submitted
+    - Calculation error in budget allocation
+    
+    **Solution**:
+    ```python
+    # Prevention: Lock project during rendition creation
+    with transaction.atomic():
+        project = Proyecto.objects.select_for_update().get(id=project_id)
+        remaining = project.presupuesto_total - project.total_rendido
+        if rendition.monto_rendido > remaining:
+            raise ValidationError("Budget exceeded")
+        project.total_rendido += rendition.monto_rendido
+        project.save()
+    ```
+  </Accordion>
+
+  <Accordion title="Period Over-Allocation">
+    **Symptom**: Sum of project budgets exceeds period budget
+    
+    **Causes**:
+    - Projects approved without checking period total
+    - Period budget reduced after project approval
+    - Carryover amount miscalculated
+    
+    **Solution**:
+    ```python
+    # CPA should check before approving project
+    period = project.periodo
+    current_allocation = period.proyecto_set.exclude(
+        id=project.id
+    ).aggregate(
+        Sum('presupuesto_total')
+    )['presupuesto_total__sum'] or 0
+    
+    available = period.monto_asignado + period.monto_anterior
+    
+    if current_allocation + project.presupuesto_total > available:
+        # Send to observations
+        estado = 'observaciones'
+        comentario = f"Period budget exceeded: {current_allocation + project.presupuesto_total} > {available}"
+    ```
+  </Accordion>
+
+  <Accordion title="Execution Rate Too Low">
+    **Symptom**: `porcentaje_ejecucion_fin < 50%` at period midpoint
+    
+    **Causes**:
+    - Projects stuck in approval
+    - Delays in rendition submission
+    - Conservative project start dates
+    - Supplier/contractor delays
+    
+    **Solution**:
+    - Expedite approval for pending projects
+    - Remind admins to submit renditions
+    - Consider accelerating project starts
+    - Reallocate from delayed to ready projects
+  </Accordion>
+
+  <Accordion title="Large Approved-but-Unpaid Balance">
+    **Symptom**: Many renditions in `aprobado` state, not moving to `pagado`
+    
+    **Causes**:
+    - Payment processing bottleneck
+    - Missing payment information
+    - Cash flow constraints
+    - Process breakdown
+    
+    **Solution**:
+    ```python
+    # Monitor the payment pipeline
+    approved_amount = Rendicion.objects.filter(
+        estado='aprobado',
+        fecha_revision__lt=timezone.now() - timedelta(days=10)
+    ).aggregate(Sum('monto_rendido'))['monto_rendido__sum'] or 0
+    
+    if approved_amount > threshold:
+        # Alert finance team
+        # Review payment process
+        # Prioritize oldest approvals
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## Financial Audit Trail
+
+All financial changes are tracked for accountability:
+
+```python
+# Project budget changes
+HistorialEstado.objects.filter(proyecto=project).order_by('-fecha')
+
+# Rendition reviews
+rendicion.revisor  # Who approved/rejected
+rendicion.fecha_revision  # When
+rendicion.observacion  # Why
+
+# Payment tracking
+rendicion.comprobante_traspaso  # Payment proof
+rendicion.estado = 'pagado'  # Status
+```
+
+<Info>
+**Compliance Tip**: Maintain complete audit trails for at least 5 years. Export financial reports at period closure and archive securely.
+</Info>
+
+## Related Resources
+
+<CardGroup cols={2}>
+  <Card title="Community Admin Guide" icon="users" href="/guides/community-admin">
+    Learn how to manage budgets and submit renditions
+  </Card>
+  <Card title="Auditor Guide" icon="clipboard-check" href="/guides/auditor">
+    Understand financial review and approval processes
+  </Card>
+  <Card title="Project Lifecycle" icon="diagram-project" href="/guides/project-lifecycle">
+    See how finances flow through project states
+  </Card>
+  <Card title="Dashboard API" icon="code" href="/api/dashboard/kpis">
+    Technical documentation for KPI endpoints
+  </Card>
+</CardGroup>

@@ -1,0 +1,332 @@
+---
+title: 'Community Administrator Guide'
+description: 'Complete guide for community administrators managing projects, budgets, and financial reporting'
+---
+
+Community administrators are responsible for creating and managing projects, submitting financial renditions, and ensuring proper documentation throughout the project lifecycle.
+
+## Overview
+
+As a community administrator, your key responsibilities include:
+
+- Creating and configuring projects within budget periods
+- Managing project documentation and governance requirements
+- Submitting expense renditions with supporting documents
+- Tracking project progress and financial execution
+- Responding to auditor observations and feedback
+
+## User Roles
+
+The platform supports several administrative roles with different permissions:
+
+- **Presidente** (President): Community legal representative, approves projects digitally
+- **Directorio** (Board Member): Can submit projects for CPA review
+- **ITO** (Technical Officer): Reports physical progress on projects
+- **Admin**: Full administrative access for the community
+
+<Info>
+All administrative users are scoped to their specific community. You can only view and manage projects belonging to your community.
+</Info>
+
+## Creating a New Project
+
+<Steps>
+  <Step title="Navigate to Projects">
+    Access the projects section from your dashboard. Ensure you're working within the correct budget period.
+  </Step>
+
+  <Step title="Initialize Project">
+    Create a new project with basic information:
+    
+    - **Name**: Clear, descriptive project name
+    - **Description**: Detailed explanation of the project scope
+    - **Budget Period**: Select the active period (e.g., "2024 Budget")
+    - **Total Budget**: Allocated amount (must not exceed period budget)
+    - **Start/End Dates**: Project timeline
+    
+    The project starts in `borrador` (draft) state.
+  </Step>
+
+  <Step title="Complete Project Form">
+    Fill out the project details:
+    
+    ```python
+    # Key fields from proyectos/models.py:28-30
+    objetivos: "Main objectives of the project"
+    justificacion: "Why this project is necessary"
+    beneficiarios_estimados: 150  # Number of beneficiaries
+    ```
+    
+    This information helps auditors understand the project's purpose and impact.
+  </Step>
+
+  <Step title="Add Governance Documentation">
+    Upload required documents via the document management system:
+    
+    - **Acta de Asamblea** (Assembly Minutes): Proof of community approval
+    - **Cotizaciones** (Quotes): At least 3 supplier quotes
+    - **Proveedor Elegido** (Selected Provider): Chosen supplier documentation
+    
+    Enter the assembly quorum (number of attendees) to validate participation.
+  </Step>
+
+  <Step title="Submit for Internal Review">
+    Once all information is complete, change the project state from `borrador` to `revision_interna`.
+    
+    This triggers the internal review process before external audit.
+  </Step>
+</Steps>
+
+## Project Approval Workflow
+
+Projects follow a strict state transition workflow:
+
+```mermaid
+stateDiagram-v2
+    [*] --> borrador
+    borrador --> revision_interna
+    revision_interna --> revision_cpa
+    revision_cpa --> aprobado
+    revision_cpa --> observaciones
+    observaciones --> revision_interna
+    aprobado --> ejecucion
+    ejecucion --> cierre
+    cierre --> [*]
+```
+
+### State Descriptions
+
+| State | Description | Who Can Transition |
+|-------|-------------|--------------------|
+| `borrador` | Draft, editable | Admin/Creator |
+| `revision_interna` | Internal community review | Admin |
+| `revision_cpa` | Under CPA audit | Presidente/Directorio |
+| `observaciones` | Has auditor comments | CPA only |
+| `aprobado` | Approved by CPA | CPA only |
+| `ejecucion` | Active execution | System |
+| `cierre` | Closed/Completed | Admin |
+
+<Warning>
+Only the **CPA (Contador Público Autorizado)** can approve projects. Ensure all documentation is complete before submitting to CPA review to avoid delays.
+</Warning>
+
+## Submitting Expense Renditions
+
+Once your project is in `ejecucion` state, you can submit expense renditions to justify spending.
+
+<Steps>
+  <Step title="Prepare Documentation">
+    Gather all required documents:
+    
+    - Invoices or receipts (facturas/boletas)
+    - Proof of payment if applicable
+    - Photos or evidence of work completed
+    - Any additional supporting documentation
+  </Step>
+
+  <Step title="Create Rendition">
+    Submit a new rendition with:
+    
+    ```python
+    # From rendiciones/models.py:14-16
+    monto_rendido: 250000.00  # Amount being justified
+    numero_documento: "F-001-12345"  # Invoice number
+    fecha_rendicion: "2024-03-15"  # Date of expense
+    descripcion: "Materials for community center construction"
+    ```
+  </Step>
+
+  <Step title="Attach Documents">
+    Upload all supporting documents through the document attachment system. Multiple documents can be linked to a single rendition.
+  </Step>
+
+  <Step title="Submit for Review">
+    The rendition is created in `pendiente` (pending) state and automatically queued for auditor review.
+    
+    Track the rendition status:
+    - `pendiente`: Awaiting review
+    - `aprobado`: Approved by auditor
+    - `observado`: Has observations, needs correction
+    - `rechazado`: Rejected, cannot proceed
+    - `pagado`: Payment processed
+  </Step>
+</Steps>
+
+<Tip>
+Submit renditions regularly as expenses occur, rather than batching them at the end. This makes review easier and provides better cash flow visibility.
+</Tip>
+
+## Responding to Observations
+
+If an auditor marks your rendition as `observado`, you'll receive feedback to address.
+
+<Steps>
+  <Step title="Review Feedback">
+    Check the `observacion` field in the rendition details to see the auditor's comments.
+    
+    ```python
+    # From rendiciones/models.py:21-22
+    observacion: "Invoice missing tax identification number"
+    revisor: "CPA Juan Pérez"
+    fecha_revision: "2024-03-20 14:30:00"
+    ```
+  </Step>
+
+  <Step title="Correct Issues">
+    Address the specific concerns:
+    
+    - Upload missing or corrected documents
+    - Update rendition details if amounts or dates were incorrect
+    - Add clarifying information in the description
+  </Step>
+
+  <Step title="Resubmit">
+    Once corrections are made, notify the auditor that the rendition is ready for re-review. Some systems allow you to change the state back to `pendiente`.
+  </Step>
+</Steps>
+
+## Managing Project Budgets
+
+### Budget Tracking
+
+Monitor your project's financial status:
+
+```python
+# From proyectos/models.py:20-24
+presupuesto_total: 1500000.00     # Approved budget
+total_rendido: 850000.00           # Amount justified in renditions
+estado_rendicion: "En Proceso"     # Overall rendition status
+```
+
+**Key Metrics:**
+- **Budget Remaining**: `presupuesto_total - total_rendido`
+- **Execution Percentage**: `(total_rendido / presupuesto_total) * 100`
+- **Approved Amount**: Sum of renditions with `estado = 'aprobado'`
+
+### Budget Period Management
+
+Budgets are organized by periods:
+
+```python
+# From periodos/models.py:13-20
+Periodo:
+  nombre: "2024 Budget Period"
+  fecha_inicio: "2024-01-01"
+  fecha_fin: "2024-12-31"
+  monto_asignado: 5000000.00  # Total community allocation
+  monto_anterior: 250000.00   # Carryover from previous period
+  activo: True
+```
+
+<Info>
+The sum of all project budgets in a period cannot exceed `monto_asignado + monto_anterior`. Plan accordingly when creating new projects.
+</Info>
+
+## Reporting Physical Progress
+
+If you have the **ITO** role, you can report physical progress on projects:
+
+<Steps>
+  <Step title="Create Progress Report">
+    Submit a progress update:
+    
+    ```python
+    # From proyectos/models.py:60-67
+    ReporteAvance:
+      porcentaje_avance: 45  # Physical completion (0-100)
+      observaciones: "Foundation complete, walls at 70%"
+      foto_avance: [uploaded_image]  # Photo evidence
+    ```
+  </Step>
+
+  <Step title="Track Milestones">
+    Regular progress reports help:
+    
+    - Demonstrate project advancement to auditors
+    - Identify delays or issues early
+    - Support rendition approvals with visible progress
+  </Step>
+</Steps>
+
+## Dashboard and KPIs
+
+Your admin dashboard displays key performance indicators:
+
+```python
+# From dashboard/views.py:69-82
+KPIs:
+  total_proyectos: 12           # All projects in community
+  proyectos_activos: 8          # In execution
+  presupuesto_total: 18500000   # Total budgeted
+  total_pagado: 12300000        # Paid out (estado='pagado')
+  total_rendido_aprobado: 14200000  # Approved renditions
+  porcentaje_ejecucion_fin: 66.5%   # Execution percentage
+
+Alertas:
+  rendiciones_observadas: 3     # Need attention
+  rendiciones_pendientes: 7     # Awaiting review
+  proyectos_atrasados: 2        # Past deadline, not closed
+```
+
+<Warning>
+**Attention Required**: Monitor the alerts section daily. Projects past their `fecha_fin` that aren't closed appear as overdue and may affect future funding.
+</Warning>
+
+## Best Practices
+
+<AccordionGroup>
+  <Accordion title="Document Everything">
+    - Upload all documents immediately when received
+    - Use clear, descriptive filenames
+    - Include date and document type in the description
+    - Keep digital copies of all physical receipts
+  </Accordion>
+
+  <Accordion title="Maintain Communication">
+    - Respond to auditor observations within 48 hours
+    - Keep the community informed of project status
+    - Document all assembly approvals with proper quorum
+    - Maintain a log of all state transitions and reasons
+  </Accordion>
+
+  <Accordion title="Financial Discipline">
+    - Never exceed approved project budgets
+    - Submit renditions within 15 days of expense
+    - Ensure all invoices have proper tax documentation
+    - Track the budget period balance to avoid overspending
+  </Accordion>
+
+  <Accordion title="Timeline Management">
+    - Set realistic project timelines with buffer
+    - Update `fecha_fin` if legitimate delays occur
+    - Close projects promptly when work is complete
+    - Plan for CPA review time (typically 7-14 days)
+  </Accordion>
+</AccordionGroup>
+
+## Common Issues and Solutions
+
+| Issue | Solution |
+|-------|----------|
+| Cannot submit to CPA review | Ensure project is in `revision_interna` state and you have Presidente/Directorio role |
+| Rendition rejected repeatedly | Review all auditor observations and ensure invoice meets tax requirements (proyectos/views.py:42-46) |
+| Budget exceeded | Check periodo allocation; may need to reduce project scope or request period amendment |
+| Missing documents | Use the document management system to track required uploads; all projects need acta, quotes, and provider selection |
+| Project stuck in observations | Address all feedback point-by-point, add clarifying comments, resubmit with complete documentation |
+
+## Related Resources
+
+<CardGroup cols={2}>
+  <Card title="Auditor Guide" icon="clipboard-check" href="/guides/auditor">
+    Understand the auditor's perspective and requirements
+  </Card>
+  <Card title="Project Lifecycle" icon="diagram-project" href="/guides/project-lifecycle">
+    Detailed workflow from creation to closure
+  </Card>
+  <Card title="Financial Tracking" icon="chart-line" href="/guides/financial-tracking">
+    In-depth guide to budget management and reporting
+  </Card>
+  <Card title="API Reference" icon="code" href="/api/projects/list">
+    Technical API documentation for projects
+  </Card>
+</CardGroup>

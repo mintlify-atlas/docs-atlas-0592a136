@@ -1,0 +1,324 @@
+---
+title: 'Periods'
+description: 'Fiscal period management with automatic rollover and budget tracking'
+icon: 'calendar'
+---
+
+## Overview
+
+Periods (Periodos) represent fiscal or operational timeframes within a community. Each period has allocated budgets, tracks expenses through projects, and automatically rolls over remaining funds to the next period.
+
+## Data Model
+
+<CodeGroup>
+```python models.py
+class Periodo(models.Model):
+    comunidad = models.ForeignKey(Comunidad, 
+                                 on_delete=models.CASCADE, 
+                                 related_name='periodos', 
+                                 null=True, blank=True)
+    nombre = models.CharField(max_length=255)
+    fecha_inicio = models.DateField()
+    fecha_fin = models.DateField()
+    monto_asignado = models.DecimalField(max_digits=15, 
+                                        decimal_places=2, 
+                                        default=0)
+    monto_anterior = models.DecimalField(max_digits=15, 
+                                        decimal_places=2, 
+                                        default=0)
+    activo = models.BooleanField(default=True)
+
+    objects = PeriodoManager()
+```
+</CodeGroup>
+
+### Fields
+
+<ResponseField name="nombre" type="string" required>
+  Period name (e.g., "Periodo 2024", "Q1 2024")
+</ResponseField>
+
+<ResponseField name="fecha_inicio" type="date" required>
+  Period start date
+</ResponseField>
+
+<ResponseField name="fecha_fin" type="date" required>
+  Period end date
+</ResponseField>
+
+<ResponseField name="monto_asignado" type="decimal" default="0">
+  New budget allocated for this period
+</ResponseField>
+
+<ResponseField name="monto_anterior" type="decimal" default="0">
+  Rollover amount from the previous period
+</ResponseField>
+
+<ResponseField name="activo" type="boolean" default="true">
+  Whether the period is currently active
+</ResponseField>
+
+<ResponseField name="comunidad" type="ForeignKey" required>
+  The community this period belongs to
+</ResponseField>
+
+## Custom Manager
+
+### Get Current Period
+
+The `PeriodoManager` provides a helper method to retrieve the active period:
+
+```python
+class PeriodoManager(models.Manager):
+    def periodo_actual(self, comunidad):
+        hoy = timezone.now().date()
+        return self.filter(
+            comunidad=comunidad, 
+            activo=True, 
+            fecha_inicio__lte=hoy, 
+            fecha_fin__gte=hoy
+        ).order_by('-fecha_inicio').first()
+```
+
+<Info>
+This method ensures only one active period is returned at a time, based on the current date.
+</Info>
+
+## Period Closure Workflow
+
+### Automatic Closure Process
+
+When a period is closed, the system:
+
+1. **Validates** the period is currently active
+2. **Calculates** total resources and expenses
+3. **Computes** the remaining balance
+4. **Closes** the current period (`activo=False`)
+5. **Creates** a new period automatically with rollover funds
+
+<CodeGroup>
+```python Closure Logic
+@action(detail=True, methods=['post'])
+def cerrar(self, request, pk=None):
+    periodo = self.get_object()
+    
+    if not periodo.activo:
+        return Response({'error': 'El periodo ya está cerrado.'}, status=400)
+
+    # Calculate paid expenses
+    gastos_pagados = Rendicion.objects.filter(
+        proyecto__periodo=periodo,
+        estado='pagado'
+    ).aggregate(total=Sum('monto_rendido'))['total'] or 0
+    
+    # Total resources
+    total_recursos = periodo.monto_asignado + periodo.monto_anterior
+    
+    # Calculate remaining balance
+    saldo_final = total_recursos - gastos_pagados
+    
+    # Close current period
+    periodo.activo = False
+    periodo.save()
+    
+    # Create next period
+    dia_siguiente = periodo.fecha_fin + timedelta(days=1)
+    fin_siguiente = dia_siguiente.replace(year=dia_siguiente.year + 1) - timedelta(days=1)
+    
+    siguiente = Periodo.objects.create(
+        comunidad=periodo.comunidad,
+        nombre=f"Periodo {dia_siguiente.year}",
+        fecha_inicio=dia_siguiente,
+        fecha_fin=fin_siguiente,
+        monto_asignado=0,
+        monto_anterior=saldo_final,  # Rollover!
+        activo=True
+    )
+    
+    return Response({
+        'message': 'Periodo cerrado exitosamente.',
+        'resumen': {
+            'total_recursos': total_recursos,
+            'gastos_pagados': gastos_pagados,
+            'saldo_remanente': saldo_final
+        },
+        'siguiente_periodo': PeriodoSerializer(siguiente).data
+    })
+```
+</CodeGroup>
+
+<Steps>
+  <Step title="Initiate Closure">
+    Authorized user (typically treasurer or admin) triggers period closure via API.
+  </Step>
+  
+  <Step title="Calculate Financials">
+    System sums all paid renditions (`estado='pagado'`) for projects in this period.
+  </Step>
+  
+  <Step title="Compute Rollover">
+    ```python
+    saldo_final = (monto_asignado + monto_anterior) - gastos_pagados
+    ```
+  </Step>
+  
+  <Step title="Close Period">
+    Set `activo=False` on current period.
+  </Step>
+  
+  <Step title="Create Next Period">
+    New period starts the day after closure, with `monto_anterior` set to the rollover amount.
+  </Step>
+</Steps>
+
+<Warning>
+Once a period is closed, it cannot be reopened. Ensure all expenses are properly recorded before closure.
+</Warning>
+
+## User Workflows
+
+### Create New Period
+
+<Steps>
+  <Step title="Define Period">
+    Community admin creates a period with:
+    - Name
+    - Start and end dates
+    - Allocated budget
+  </Step>
+  
+  <Step title="Assign Budget">
+    Set `monto_asignado` based on community resources.
+  </Step>
+  
+  <Step title="Activate Period">
+    Set `activo=True` to make it the current period.
+  </Step>
+  
+  <Step title="Create Projects">
+    Users can now create projects linked to this period.
+  </Step>
+</Steps>
+
+### Monitor Period
+
+- **Dashboard** shows current period info
+- **Track spending** through project renditions
+- **Calculate remaining budget**:
+  ```python
+  disponible = (monto_asignado + monto_anterior) - total_gastado
+  ```
+
+### Close Period
+
+<Steps>
+  <Step title="Review Projects">
+    Ensure all project expenses are recorded and approved.
+  </Step>
+  
+  <Step title="Trigger Closure">
+    `POST /api/periodos/{id}/cerrar/`
+  </Step>
+  
+  <Step title="Review Summary">
+    System returns closure summary with financial details.
+  </Step>
+  
+  <Step title="Verify Next Period">
+    Confirm new period was created with correct rollover amount.
+  </Step>
+</Steps>
+
+## API Endpoints
+
+<CardGroup cols={2}>
+  <Card title="List Periods" icon="list">
+    `GET /api/periodos/`
+    
+    Returns periods for user's community
+  </Card>
+  
+  <Card title="Create Period" icon="plus">
+    `POST /api/periodos/`
+    
+    Creates a new period
+  </Card>
+  
+  <Card title="Close Period" icon="lock">
+    `POST /api/periodos/{id}/cerrar/`
+    
+    Closes period and creates next one
+  </Card>
+  
+  <Card title="Get Current Period" icon="calendar-check">
+    Use `Periodo.objects.periodo_actual(comunidad)`
+  </Card>
+</CardGroup>
+
+### Example: Create Period
+
+```json Request
+{
+  "nombre": "Periodo 2024",
+  "fecha_inicio": "2024-01-01",
+  "fecha_fin": "2024-12-31",
+  "monto_asignado": 50000000.00,
+  "monto_anterior": 5000000.00,
+  "activo": true
+}
+```
+
+### Example: Close Period Response
+
+```json Response
+{
+  "message": "Periodo cerrado exitosamente.",
+  "resumen": {
+    "total_recursos": 55000000.00,
+    "gastos_pagados": 48000000.00,
+    "saldo_remanente": 7000000.00
+  },
+  "siguiente_periodo": {
+    "id": 2,
+    "nombre": "Periodo 2025",
+    "fecha_inicio": "2025-01-01",
+    "fecha_fin": "2025-12-31",
+    "monto_asignado": 0.00,
+    "monto_anterior": 7000000.00,
+    "activo": true
+  }
+}
+```
+
+## Financial Calculations
+
+### Total Available Budget
+
+```python
+total_disponible = periodo.monto_asignado + periodo.monto_anterior
+```
+
+### Expenses Tracking
+
+```python
+total_gastado = Rendicion.objects.filter(
+    proyecto__periodo=periodo,
+    estado='pagado'
+).aggregate(Sum('monto_rendido'))['monto_rendido__sum'] or 0
+```
+
+### Remaining Balance
+
+```python
+saldo = total_disponible - total_gastado
+```
+
+<Tip>
+Monitor the remaining balance throughout the period to ensure budget compliance.
+</Tip>
+
+## Related Features
+
+- [Projects](/features/projects) - Projects are linked to periods
+- [Renditions](/features/renditions) - Expenses tracked per period
+- [Dashboard](/features/dashboard) - Shows current period info

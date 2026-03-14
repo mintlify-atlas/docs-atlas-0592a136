@@ -1,0 +1,317 @@
+---
+title: Roles & Permissions
+description: Role-based access control (RBAC) system with custom permission classes
+---
+
+## Overview
+
+Auditoriapp implements a **role-based access control (RBAC)** system where each user is assigned a specific role that determines their capabilities within the platform. Permissions are enforced at the API level using custom Django REST Framework permission classes.
+
+## Available Roles
+
+The system defines seven distinct roles in the `CustomUser` model:
+
+```python
+class CustomUser(AbstractUser):
+    rol = models.CharField(max_length=20, choices=[
+        ('admin', 'Admin'),
+        ('auditor', 'Auditor'),
+        ('usuario', 'Usuario'),
+        ('directorio', 'Directorio Comunidad'),
+        ('presidente', 'Presidente Comunidad'),
+        ('ito', 'ITO / Responsable'),
+        ('cpa', 'CPA Revisor')
+    ], default='usuario')
+    es_auditor = models.BooleanField(default=False)
+```
+
+### Role Descriptions
+
+<CardGroup cols={2}>
+  <Card title="Admin" icon="shield-halved">
+    **System Administrator**  
+    Full access to manage communities, users, and system configuration. Can override workflow restrictions for testing.
+  </Card>
+  
+  <Card title="Auditor" icon="magnifying-glass">
+    **External Auditor**  
+    Read-only access to review projects, financial records, and reports across communities.
+  </Card>
+  
+  <Card title="Usuario" icon="user">
+    **Basic User**  
+    Limited access to view public information and their own community data.
+  </Card>
+  
+  <Card title="Directorio" icon="users-gear">
+    **Community Board**  
+    Can approve projects for CPA review, manage community members, and oversee operations.
+  </Card>
+  
+  <Card title="Presidente" icon="crown">
+    **Community President**  
+    Highest authority within a community. Approves projects, signs documents, and sends projects to CPA.
+  </Card>
+  
+  <Card title="ITO" icon="hard-hat">
+    **Technical Officer**  
+    Responsible for reporting physical progress on projects and uploading technical documentation.
+  </Card>
+  
+  <Card title="CPA" icon="stamp">
+    **Certified Public Accountant**  
+    Final authority for project approval. Reviews projects and either approves them or sends them back with observations.
+  </Card>
+</CardGroup>
+
+## Permission Classes
+
+Custom permission classes are defined in `usuarios/permissions.py`:
+
+```python
+from rest_framework import permissions
+
+class IsAdmin(permissions.BasePermission):
+    def has_permission(self, request, view):
+        return request.user and request.user.is_authenticated and request.user.rol == 'admin'
+
+class IsAuditor(permissions.BasePermission):
+    def has_permission(self, request, view):
+        return request.user and request.user.is_authenticated and (request.user.rol == 'auditor' or request.user.es_auditor)
+
+class IsDirectorio(permissions.BasePermission):
+    def has_permission(self, request, view):
+        return request.user and request.user.is_authenticated and request.user.rol == 'directorio'
+
+class IsPresidente(permissions.BasePermission):
+    def has_permission(self, request, view):
+        return request.user and request.user.is_authenticated and request.user.rol == 'presidente'
+
+class IsITO(permissions.BasePermission):
+    def has_permission(self, request, view):
+        return request.user and request.user.is_authenticated and request.user.rol == 'ito'
+
+class IsCPA(permissions.BasePermission):
+    def has_permission(self, request, view):
+        return request.user and request.user.is_authenticated and request.user.rol == 'cpa'
+```
+
+## Usage in ViewSets
+
+Permission classes are applied at the ViewSet level:
+
+```python
+from rest_framework import viewsets
+from rest_framework.permissions import IsAuthenticated
+from usuarios.permissions import IsCPA, IsAuditor
+
+class ProyectoViewSet(viewsets.ModelViewSet):
+    serializer_class = ProyectoSerializer
+    permission_classes = [IsAuthenticated]
+    # Base permission: user must be authenticated
+```
+
+<Info>
+  Most ViewSets use `IsAuthenticated` as the base permission, then enforce role-specific rules within action methods using conditional logic.
+</Info>
+
+## Workflow-Based Permissions
+
+Certain actions are restricted based on both role and project state. For example, only CPAs can approve projects:
+
+```python
+@action(detail=True, methods=['post'])
+def cambiar_estado(self, request, pk=None):
+    proyecto = self.get_object()
+    nuevo_estado = request.data.get('nuevo_estado')
+    
+    # Only CPA can approve
+    if nuevo_estado == 'aprobado':
+        if request.user.rol != 'cpa':
+            return Response(
+                {'error': 'Solo el CPA puede aprobar proyectos'}, 
+                status=status.HTTP_403_FORBIDDEN
+            )
+        if proyecto.estado != 'revision_cpa':
+            return Response(
+                {'error': 'El proyecto debe estar en revisión por el CPA para ser aprobado'}, 
+                status=status.HTTP_400_BAD_REQUEST
+            )
+```
+
+### State Transition Rules
+
+<AccordionGroup>
+  <Accordion title="Borrador → Revisión Interna">
+    **Allowed roles**: All authenticated users within the community  
+    **Prerequisites**: Project must be in `borrador` or `observaciones` state
+    
+    ```python
+    if nuevo_estado == 'revision_interna':
+        if proyecto.estado != 'borrador' and proyecto.estado != 'observaciones':
+            return Response({'error': 'Transición no válida'}, 
+                          status=status.HTTP_400_BAD_REQUEST)
+    ```
+  </Accordion>
+  
+  <Accordion title="Revisión Interna → Revisión CPA">
+    **Allowed roles**: `presidente`, `directorio`, `admin`  
+    **Prerequisites**: Project passed internal review
+    
+    ```python
+    if nuevo_estado == 'revision_cpa':
+        if request.user.rol not in ['presidente', 'directorio', 'admin']:
+            return Response(
+                {'error': 'Solo Presidente o Directorio pueden enviar a CPA'}, 
+                status=status.HTTP_403_FORBIDDEN
+            )
+        if proyecto.estado != 'revision_interna':
+            return Response(
+                {'error': 'El proyecto debe haber pasado la revisión interna'}, 
+                status=status.HTTP_400_BAD_REQUEST
+            )
+    ```
+  </Accordion>
+  
+  <Accordion title="Revisión CPA → Aprobado">
+    **Allowed roles**: `cpa` only  
+    **Prerequisites**: Project in CPA review
+    
+    ```python
+    if nuevo_estado == 'aprobado':
+        if request.user.rol != 'cpa':
+            return Response(
+                {'error': 'Solo el CPA puede aprobar proyectos'}, 
+                status=status.HTTP_403_FORBIDDEN
+            )
+        if proyecto.estado != 'revision_cpa':
+            return Response(
+                {'error': 'El proyecto debe estar en revisión por el CPA para ser aprobado'}, 
+                status=status.HTTP_400_BAD_REQUEST
+            )
+    ```
+  </Accordion>
+  
+  <Accordion title="Any State → Observaciones">
+    **Allowed roles**: `cpa` only  
+    **Purpose**: CPA sends project back for corrections
+    
+    ```python
+    if nuevo_estado == 'observaciones':
+        if request.user.rol != 'cpa':
+            return Response(
+                {'error': 'Solo el CPA puede emitir observaciones'}, 
+                status=status.HTTP_403_FORBIDDEN
+            )
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## User Creation Permissions
+
+Only administrators can create new users, and they can only create users within their own community:
+
+```python
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def create_user_view(request):
+    if request.user.rol not in ['Admin Consejo', 'Admin Comunidad']:
+        return Response(
+            {'error': 'No tienes permisos para crear usuarios'}, 
+            status=status.HTTP_403_FORBIDDEN
+        )
+    
+    serializer = CreateUserSerializer(data=request.data)
+    if serializer.is_valid():
+        # Auto-assign to admin's community
+        if request.user.rol == 'Admin Comunidad':
+            serializer.validated_data['comunidad'] = request.user.comunidad
+        
+        user = serializer.save()
+        return Response(UserSerializer(user).data, status=status.HTTP_201_CREATED)
+    
+    return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+```
+
+## Physical Progress Reporting
+
+Only ITOs and admins can report physical progress on projects:
+
+```python
+class ReporteAvanceViewSet(viewsets.ModelViewSet):
+    serializer_class = ReporteAvanceSerializer
+    permission_classes = [IsAuthenticated]
+    
+    def perform_create(self, serializer):
+        # Validate Role (Only ITO or Admin)
+        if self.request.user.rol not in ['ito', 'admin']:
+            raise serializers.ValidationError(
+                "Solo el ITO o Admin pueden reportar avance físico."
+            )
+        
+        serializer.save(autor=self.request.user)
+```
+
+## Auditor Flag
+
+Users can have the `es_auditor` boolean flag in addition to their primary role:
+
+```python
+es_auditor = models.BooleanField(default=False)
+```
+
+This allows users with other roles to also have auditor privileges:
+
+```python
+class IsAuditor(permissions.BasePermission):
+    def has_permission(self, request, view):
+        return request.user and request.user.is_authenticated and \
+               (request.user.rol == 'auditor' or request.user.es_auditor)
+```
+
+## Permission Matrix
+
+| Action | Admin | Auditor | Usuario | Directorio | Presidente | ITO | CPA |
+|--------|-------|---------|---------|------------|------------|-----|-----|
+| View Projects | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Create Projects | ✓ | ✗ | ✗ | ✓ | ✓ | ✗ | ✗ |
+| Edit Draft Projects | ✓ | ✗ | ✗ | ✓ | ✓ | ✗ | ✗ |
+| Send to CPA Review | ✓ | ✗ | ✗ | ✓ | ✓ | ✗ | ✗ |
+| Approve Projects | ✓* | ✗ | ✗ | ✗ | ✗ | ✗ | ✓ |
+| Issue Observations | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✓ |
+| Report Progress | ✓ | ✗ | ✗ | ✗ | ✗ | ✓ | ✗ |
+| Create Users | ✓ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
+
+<sup>*Admin can approve for testing purposes only</sup>
+
+## Best Practices
+
+<CardGroup cols={2}>
+  <Card title="Principle of Least Privilege" icon="shield">
+    Assign users the minimum role required for their job function. Avoid making everyone an admin.
+  </Card>
+  
+  <Card title="Audit Role Changes" icon="clock-rotate-left">
+    Log all role modifications for compliance and security auditing.
+  </Card>
+  
+  <Card title="Test Permission Logic" icon="flask">
+    Write integration tests that verify each role can only perform authorized actions.
+  </Card>
+  
+  <Card title="Document Custom Permissions" icon="book">
+    When creating new permission classes, document the business rules they enforce.
+  </Card>
+</CardGroup>
+
+## Related Documentation
+
+<CardGroup cols={2}>
+  <Card title="Workflow" href="/concepts/workflow" icon="diagram-project">
+    See how roles interact with project lifecycle states
+  </Card>
+  
+  <Card title="Authentication" href="/concepts/authentication" icon="key">
+    Learn how role information is included in JWT tokens
+  </Card>
+</CardGroup>

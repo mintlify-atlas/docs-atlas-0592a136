@@ -1,0 +1,193 @@
+---
+title: 'Manage Projects'
+openapi: 'PUT /api/proyectos/{id}'
+---
+
+## Update Project
+
+<RequestExample>
+```bash cURL - Full Update
+curl -X PUT https://api.auditoriapp.com/api/proyectos/15/ \
+  -H "Authorization: Bearer YOUR_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "nombre": "Proyecto Actualizado",
+    "descripcion": "Descripción modificada",
+    "comunidad": 5,
+    "periodo": 2,
+    "fecha_inicio": "2024-06-01",
+    "fecha_fin": "2024-12-31",
+    "presupuesto_total": "25000000.00",
+    "objetivos": "Objetivos actualizados",
+    "justificacion": "Justificación revisada",
+    "beneficiarios_estimados": 700,
+    "quorum_asamblea": 50
+  }'
+```
+
+```bash cURL - Partial Update
+curl -X PATCH https://api.auditoriapp.com/api/proyectos/15/ \
+  -H "Authorization: Bearer YOUR_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "presupuesto_total": "25000000.00",
+    "beneficiarios_estimados": 700
+  }'
+```
+
+```python Python
+import requests
+
+# Full update (PUT) - all fields required
+data = {
+    "nombre": "Proyecto Actualizado",
+    "descripcion": "Descripción modificada",
+    "comunidad": 5,
+    "periodo": 2,
+    "fecha_inicio": "2024-06-01",
+    "fecha_fin": "2024-12-31",
+    "presupuesto_total": "25000000.00",
+    "objetivos": "Objetivos actualizados",
+    "justificacion": "Justificación revisada",
+    "beneficiarios_estimados": 700,
+    "quorum_asamblea": 50
+}
+
+response = requests.put(
+    "https://api.auditoriapp.com/api/proyectos/15/",
+    headers={
+        "Authorization": "Bearer YOUR_TOKEN",
+        "Content-Type": "application/json"
+    },
+    json=data
+)
+
+# Partial update (PATCH) - only modified fields
+partial_data = {
+    "presupuesto_total": "25000000.00",
+    "beneficiarios_estimados": 700
+}
+
+response = requests.patch(
+    "https://api.auditoriapp.com/api/proyectos/15/",
+    headers={
+        "Authorization": "Bearer YOUR_TOKEN",
+        "Content-Type": "application/json"
+    },
+    json=partial_data
+)
+```
+</RequestExample>
+
+<ResponseExample>
+```json 200 Success
+{
+  "id": 15,
+  "nombre": "Proyecto Actualizado",
+  "descripcion": "Descripción modificada",
+  "comunidad": 5,
+  "periodo": 2,
+  "fecha_inicio": "2024-06-01",
+  "fecha_fin": "2024-12-31",
+  "presupuesto_total": "25000000.00",
+  "estado": "borrador",
+  "total_rendido": "0.00",
+  "estado_rendicion": "Pendiente",
+  "objetivos": "Objetivos actualizados",
+  "justificacion": "Justificación revisada",
+  "beneficiarios_estimados": 700,
+  "quorum_asamblea": 50,
+  "firma_presidente": false,
+  "fecha_firma_presidente": null,
+  "acta_url": "https://api.auditoriapp.com/media/documentos/acta_12.pdf",
+  "cotizaciones_urls": [],
+  "elegido_url": null,
+  "ultimo_avance_fisico": 0
+}
+```
+
+```json 400 Bad Request
+{
+  "quorum_asamblea": [
+    "El quórum de la asamblea debe ser mayor a 0."
+  ]
+}
+```
+
+```json 404 Not Found
+{
+  "detail": "Not found."
+}
+```
+</ResponseExample>
+
+### Endpoint
+
+```
+PUT /api/proyectos/{id}/
+PATCH /api/proyectos/{id}/
+```
+
+Updates an existing project. Use `PUT` for full updates (all fields required) or `PATCH` for partial updates (only modified fields).
+
+### Path Parameters
+
+<ParamField path="id" type="integer" required>
+  The ID of the project to update
+</ParamField>
+
+### Request Body
+
+See [Create Project](/api/projects/create) for field descriptions. All fields except read-only fields can be updated.
+
+### Read-Only Fields
+
+The following fields cannot be modified through this endpoint:
+
+- `estado` - Use the [workflow endpoint](/api/projects/workflow) instead
+- `fecha_firma_presidente` - Automatically managed by the system
+
+<Warning>
+  Users can only update projects associated with their community. The API automatically filters by the authenticated user's community.
+</Warning>
+
+## Delete Project
+
+<RequestExample>
+```bash cURL
+curl -X DELETE https://api.auditoriapp.com/api/proyectos/15/ \
+  -H "Authorization: Bearer YOUR_TOKEN"
+```
+
+```python Python
+import requests
+
+response = requests.delete(
+    "https://api.auditoriapp.com/api/proyectos/15/",
+    headers={"Authorization": "Bearer YOUR_TOKEN"}
+)
+print(response.status_code)  # 204 on success
+```
+</RequestExample>
+
+### Endpoint
+
+```
+DELETE /api/proyectos/{id}/
+```
+
+Deletes a project from the system.
+
+### Path Parameters
+
+<ParamField path="id" type="integer" required>
+  The ID of the project to delete
+</ParamField>
+
+### Response
+
+Returns `204 No Content` on successful deletion.
+
+<Warning>
+  Deleting a project will cascade delete associated progress reports and state history. This action cannot be undone.
+</Warning>

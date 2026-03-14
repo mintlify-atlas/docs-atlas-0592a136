@@ -1,0 +1,229 @@
+---
+title: 'Deployment Overview'
+description: 'Deployment architecture, requirements, and options for Auditoriapp'
+icon: 'rocket'
+---
+
+## Architecture Overview
+
+Auditoriapp is a multi-tenant SaaS platform built with Django REST Framework backend and React frontend. The system is designed for flexible deployment across various hosting environments.
+
+### System Components
+
+<CardGroup cols={2}>
+  <Card title="Backend API" icon="server">
+    Django 5.0.7 with REST Framework providing JWT-authenticated endpoints
+  </Card>
+  <Card title="Frontend Client" icon="browser">
+    React + Vite application with Tailwind CSS and Recharts
+  </Card>
+  <Card title="Database" icon="database">
+    PostgreSQL or MySQL for production data storage
+  </Card>
+  <Card title="Static Files" icon="file">
+    WhiteNoise for serving static assets in production
+  </Card>
+</CardGroup>
+
+## System Requirements
+
+### Backend Requirements
+
+- **Python**: 3.10 or higher
+- **Database**: PostgreSQL 12+ (recommended) or MySQL 8.0+
+- **Memory**: Minimum 1GB RAM (2GB+ recommended)
+- **Storage**: 5GB minimum for application and media files
+
+### Frontend Requirements
+
+- **Node.js**: 18.x or higher
+- **npm**: 9.x or higher
+- **Build tools**: Vite for production builds
+
+### Key Dependencies
+
+<CodeGroup>
+```txt Backend (requirements.txt)
+Django==5.0.7
+djangorestframework==3.15.2
+django-cors-headers==4.3.1
+djangorestframework-simplejwt==5.3.0
+PyMySQL==1.1.1
+mysqlclient==2.2.7
+gunicorn==22.0.0
+whitenoise==6.7.0
+drf-spectacular==0.27.2
+Pillow==10.4.0
+celery==5.3.4
+redis==5.0.7
+```
+
+```json Frontend (package.json key packages)
+{
+  "react": "^18.x",
+  "vite": "^5.x",
+  "tailwindcss": "^3.x",
+  "recharts": "^2.x"
+}
+```
+</CodeGroup>
+
+## Deployment Options
+
+### Option 1: cPanel Deployment (Shared Hosting)
+
+<Note>
+Ideal for small to medium deployments with existing cPanel infrastructure.
+</Note>
+
+**Steps:**
+1. Upload backend code to cPanel file manager
+2. Create MySQL database via cPanel
+3. Configure Python application in cPanel
+4. Set environment variables
+5. Build and upload frontend static files
+
+**Pros:**
+- Simple setup through web interface
+- Cost-effective for smaller deployments
+- Managed server maintenance
+
+**Cons:**
+- Limited scalability
+- Restricted server access
+- Performance constraints
+
+### Option 2: Docker Deployment (Recommended)
+
+<Note>
+Best for production environments requiring scalability and consistency.
+</Note>
+
+**Components:**
+- Django backend container with Gunicorn
+- PostgreSQL database container
+- Redis container for Celery tasks
+- Nginx reverse proxy container
+
+**Pros:**
+- Consistent environments across dev/staging/prod
+- Easy horizontal scaling
+- Container orchestration with Docker Compose or Kubernetes
+- Isolated dependencies
+
+**Cons:**
+- Requires Docker knowledge
+- Additional infrastructure complexity
+
+### Option 3: Traditional VPS/Dedicated Server
+
+<Note>
+For teams comfortable with Linux server administration.
+</Note>
+
+**Stack:**
+- Ubuntu 22.04 LTS or similar
+- Nginx as reverse proxy
+- Gunicorn WSGI server
+- PostgreSQL database
+- Supervisor for process management
+
+**Pros:**
+- Full server control
+- Customizable configuration
+- Good performance
+
+**Cons:**
+- Requires system administration skills
+- Manual security updates
+- More complex setup
+
+### Option 4: Platform as a Service (PaaS)
+
+<Note>
+Supported platforms: Heroku, Railway, Render, DigitalOcean App Platform
+</Note>
+
+**Pros:**
+- Minimal configuration
+- Automatic scaling
+- Built-in CI/CD
+- Managed database services
+
+**Cons:**
+- Higher cost at scale
+- Platform lock-in
+- Less control over infrastructure
+
+## Architecture Diagram
+
+```mermaid
+graph TB
+    subgraph "Client Layer"
+        A[React Frontend<br/>Port 5173/80]
+    end
+    
+    subgraph "Application Layer"
+        B[Nginx/Apache<br/>Reverse Proxy]
+        C[Gunicorn WSGI<br/>Port 8000]
+        D[Django Application<br/>REST API]
+    end
+    
+    subgraph "Data Layer"
+        E[(PostgreSQL/MySQL<br/>Database)]
+        F[Redis<br/>Cache & Celery]
+    end
+    
+    subgraph "Storage"
+        G[Static Files<br/>WhiteNoise/S3]
+        H[Media Files<br/>Local/S3]
+    end
+    
+    A -->|HTTPS| B
+    B -->|Proxy| C
+    C --> D
+    D -->|ORM| E
+    D -->|Cache| F
+    D -->|Celery Tasks| F
+    D -->|Read/Write| G
+    D -->|Upload/Download| H
+```
+
+## Multi-Tenant Architecture
+
+<Warning>
+Auditoriapp uses **logical multi-tenancy** - all tenants share the same database with data isolation enforced at the application level through Django ORM filters.
+</Warning>
+
+### Data Isolation Strategy
+
+- **Tenant Identification**: Each record is associated with a `comunidad` (community) foreign key
+- **Automatic Filtering**: Custom middleware and model managers ensure users only see their organization's data
+- **Role-Based Access**:
+  - `Admin Comunidad`: Full access to their community's data
+  - `Auditor Central`: Cross-tenant read access for oversight
+  - `Admin Consejo`: Global administrative access
+
+### Security Considerations
+
+1. **ORM-Level Protection**: All queries automatically filtered by tenant
+2. **JWT Token Claims**: Include tenant ID for stateless authentication
+3. **API Endpoint Guards**: Permission classes verify tenant access
+4. **Admin Interface**: Filtered by logged-in user's community
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Environment Variables" icon="gear" href="/deployment/environment-variables">
+    Configure all required environment variables
+  </Card>
+  <Card title="Database Setup" icon="database" href="/deployment/database-setup">
+    Set up PostgreSQL/MySQL and run migrations
+  </Card>
+  <Card title="Production Checklist" icon="check" href="/deployment/production">
+    Complete the production deployment checklist
+  </Card>
+  <Card title="API Reference" icon="code" href="/api/auth/login">
+    Explore the API documentation
+  </Card>
+</CardGroup>

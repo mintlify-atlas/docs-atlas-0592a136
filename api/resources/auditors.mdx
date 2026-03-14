@@ -1,0 +1,233 @@
+---
+title: 'Auditors'
+description: 'Manage auditors and their community assignments in Auditoriapp'
+---
+
+## Overview
+
+The Auditors API allows you to manage auditors who oversee communities. Each auditor is linked to a user account and can be assigned to multiple communities. Auditors have specializations and can be marked as active or inactive.
+
+## Endpoints
+
+### List Auditors
+
+<api method="GET" endpoint="/api/auditores/auditores/" auth="required">
+  Retrieve a list of all auditors.
+</api>
+
+**Response**
+
+<ResponseField name="id" type="integer">
+  Unique identifier for the auditor
+</ResponseField>
+
+<ResponseField name="usuario" type="integer">
+  ID of the associated user account (one-to-one relationship)
+</ResponseField>
+
+<ResponseField name="especialidad" type="string">
+  Auditor's area of specialization
+</ResponseField>
+
+<ResponseField name="activo" type="boolean">
+  Whether the auditor is currently active (default: true)
+</ResponseField>
+
+<ResponseField name="comunidades" type="array">
+  Array of community IDs assigned to this auditor
+</ResponseField>
+
+**Example Response**
+
+```json
+[
+  {
+    "id": 1,
+    "usuario": 5,
+    "especialidad": "Auditoría Financiera",
+    "activo": true,
+    "comunidades": [1, 3, 7]
+  },
+  {
+    "id": 2,
+    "usuario": 8,
+    "especialidad": "Auditoría de Cumplimiento",
+    "activo": true,
+    "comunidades": [2, 5]
+  }
+]
+```
+
+### Create Auditor
+
+<api method="POST" endpoint="/api/auditores/auditores/" auth="required">
+  Create a new auditor.
+</api>
+
+**Request Body**
+
+<ParamField body="usuario" type="integer" required>
+  ID of the user account to associate with this auditor (must be unique)
+</ParamField>
+
+<ParamField body="especialidad" type="string" required>
+  Auditor's area of specialization (max 100 characters)
+</ParamField>
+
+<ParamField body="activo" type="boolean">
+  Whether the auditor is active (default: true)
+</ParamField>
+
+<ParamField body="comunidades" type="array">
+  Array of community IDs to assign to this auditor
+</ParamField>
+
+**Example Request**
+
+```json
+{
+  "usuario": 12,
+  "especialidad": "Auditoría Operacional",
+  "activo": true,
+  "comunidades": [4, 6, 9]
+}
+```
+
+**Example Response**
+
+```json
+{
+  "id": 3,
+  "usuario": 12,
+  "especialidad": "Auditoría Operacional",
+  "activo": true,
+  "comunidades": [4, 6, 9]
+}
+```
+
+### Retrieve Auditor
+
+<api method="GET" endpoint="/api/auditores/auditores/{id}/" auth="required">
+  Retrieve a specific auditor by ID.
+</api>
+
+**Path Parameters**
+
+<ParamField path="id" type="integer" required>
+  The ID of the auditor to retrieve
+</ParamField>
+
+**Example Response**
+
+```json
+{
+  "id": 1,
+  "usuario": 5,
+  "especialidad": "Auditoría Financiera",
+  "activo": true,
+  "comunidades": [1, 3, 7]
+}
+```
+
+### Update Auditor
+
+<api method="PUT" endpoint="/api/auditores/auditores/{id}/" auth="required">
+  Update an auditor's information.
+</api>
+
+**Path Parameters**
+
+<ParamField path="id" type="integer" required>
+  The ID of the auditor to update
+</ParamField>
+
+**Request Body**
+
+<ParamField body="usuario" type="integer" required>
+  ID of the user account to associate with this auditor (must be unique)
+</ParamField>
+
+<ParamField body="especialidad" type="string" required>
+  Auditor's area of specialization (max 100 characters)
+</ParamField>
+
+<ParamField body="activo" type="boolean">
+  Whether the auditor is active
+</ParamField>
+
+<ParamField body="comunidades" type="array">
+  Array of community IDs to assign to this auditor
+</ParamField>
+
+**Example Request**
+
+```json
+{
+  "usuario": 5,
+  "especialidad": "Auditoría Financiera y Tributaria",
+  "activo": true,
+  "comunidades": [1, 3, 7, 10]
+}
+```
+
+### Partial Update Auditor
+
+<api method="PATCH" endpoint="/api/auditores/auditores/{id}/" auth="required">
+  Partially update an auditor's information.
+</api>
+
+**Path Parameters**
+
+<ParamField path="id" type="integer" required>
+  The ID of the auditor to update
+</ParamField>
+
+**Request Body**
+
+<ParamField body="usuario" type="integer">
+  ID of the user account to associate with this auditor
+</ParamField>
+
+<ParamField body="especialidad" type="string">
+  Auditor's area of specialization (max 100 characters)
+</ParamField>
+
+<ParamField body="activo" type="boolean">
+  Whether the auditor is active
+</ParamField>
+
+<ParamField body="comunidades" type="array">
+  Array of community IDs to assign to this auditor
+</ParamField>
+
+**Example Request**
+
+```json
+{
+  "activo": false
+}
+```
+
+### Delete Auditor
+
+<api method="DELETE" endpoint="/api/auditores/auditores/{id}/" auth="required">
+  Delete an auditor.
+</api>
+
+**Path Parameters**
+
+<ParamField path="id" type="integer" required>
+  The ID of the auditor to delete
+</ParamField>
+
+**Response**
+
+Returns `204 No Content` on successful deletion.
+
+## Notes
+
+- Each auditor must be linked to a unique user account (one-to-one relationship).
+- An auditor can be assigned to multiple communities through the many-to-many relationship.
+- When an auditor is deleted, the associated user account will also be deleted due to the CASCADE delete behavior.
+- Use the `activo` field to deactivate auditors without deleting them from the system.
+- All endpoints require authentication via JWT token.

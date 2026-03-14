@@ -1,80 +1,450 @@
 ---
-title: "Quickstart"
-description: "Start building awesome documentation in minutes"
+title: Quick Start
+description: Get Auditoriapp running locally in minutes
 ---
 
-## Get started in three steps
+# Quick Start Guide
 
-Get your documentation site running locally and make your first customization.
-
-### Step 1: Set up your local environment
-
-<AccordionGroup>
-  <Accordion icon="copy" title="Clone your docs locally">
-    During the onboarding process, you created a GitHub repository with your docs content if you didn't already have one. You can find a link to this repository in your [dashboard](https://dashboard.mintlify.com).
-    
-    To clone the repository locally so that you can make and preview changes to your docs, follow the [Cloning a repository](https://docs.github.com/en/repositories/creating-and-managing-repositories/cloning-a-repository) guide in the GitHub docs.
-  </Accordion>
-  <Accordion icon="rectangle-terminal" title="Start the preview server">
-    1. Install the Mintlify CLI: `npm i -g mint`
-    2. Navigate to your docs directory and run: `mint dev`
-    3. Open `http://localhost:3000` to see your docs live!
-    
-    <Tip>Your preview updates automatically as you edit files.</Tip>
-  </Accordion>
-</AccordionGroup>
-
-### Step 2: Deploy your changes
-
-<AccordionGroup>
-  <Accordion icon="github" title="Install our GitHub app">
-    Install the Mintlify GitHub app from your [dashboard](https://dashboard.mintlify.com/settings/organization/github-app).
-    
-    Our GitHub app automatically deploys your changes to your docs site, so you don't need to manage deployments yourself.
-</Accordion>
-<Accordion icon="palette" title="Update your site name and colors">
-    For a first change, let's update the name and colors of your docs site.
-
-    1. Open `docs.json` in your editor.
-    2. Change the `"name"` field to your project name.
-    3. Update the `"colors"` to match your brand.
-    4. Save and see your changes instantly at `http://localhost:3000`.
-
-    <Tip>Try changing the primary color to see an immediate difference!</Tip>
-  </Accordion>
-</AccordionGroup>
-
-### Step 3: Go live
-
-<Accordion icon="rocket" title="Publish your docs">
-  1. Commit and push your changes.
-  2. Your docs will update and be live in moments!
-</Accordion>
-
-## Next steps
-
-Now that you have your docs running, explore these key features:
-
-<CardGroup cols={2}>
-
-<Card title="Write Content" icon="pen-to-square" href="/essentials/markdown">
-  Learn MDX syntax and start writing your documentation.
-</Card>
-
-<Card title="Customize style" icon="palette" href="/essentials/settings">
-  Make your docs match your brand perfectly.
-</Card>
-
-<Card title="Add code examples" icon="square-code" href="/essentials/code">
-  Include syntax-highlighted code blocks.
-</Card>
-
-<Card title="API documentation" icon="code" href="/api-reference/introduction">
-  Auto-generate API docs from OpenAPI specs.
-</Card>
-
-</CardGroup>
+This guide will help you get Auditoriapp up and running on your local machine in under 10 minutes. You'll set up both the Django backend and React frontend.
 
 <Note>
-  **Need help?** See our [full documentation](https://mintlify.com/docs) or join our [community](https://mintlify.com/community).
+  This quick start uses SQLite for the database. For production deployments, see the [Installation](/installation) guide for PostgreSQL/MySQL configuration.
 </Note>
+
+## Prerequisites
+
+Before you begin, ensure you have the following installed:
+
+<CardGroup cols={2}>
+  <Card title="Python 3.8+" icon="python">
+    Check: `python --version`
+  </Card>
+  <Card title="Node.js 16+" icon="node">
+    Check: `node --version`
+  </Card>
+  <Card title="npm or yarn" icon="box">
+    Check: `npm --version`
+  </Card>
+  <Card title="Git" icon="git">
+    Check: `git --version`
+  </Card>
+</CardGroup>
+
+## Step 1: Clone the Repository
+
+<Steps>
+  <Step title="Clone the project">
+    ```bash
+    git clone https://github.com/yourusername/auditoriapp.git
+    cd auditoriapp
+    ```
+  </Step>
+</Steps>
+
+## Step 2: Backend Setup
+
+<Steps>
+  <Step title="Navigate to backend directory">
+    ```bash
+    cd backend
+    ```
+  </Step>
+
+  <Step title="Create virtual environment">
+    <CodeGroup>
+    ```bash Linux/macOS
+    python -m venv venv
+    source venv/bin/activate
+    ```
+
+    ```bash Windows (CMD)
+    python -m venv venv
+    venv\Scripts\activate
+    ```
+
+    ```bash Windows (PowerShell)
+    python -m venv venv
+    venv\Scripts\Activate.ps1
+    ```
+    </CodeGroup>
+
+    <Warning>
+      Make sure you see `(venv)` in your terminal prompt, indicating the virtual environment is active.
+    </Warning>
+  </Step>
+
+  <Step title="Install Python dependencies">
+    ```bash
+    pip install -r requirements.txt
+    ```
+
+    This installs all required packages including:
+    - Django 5.0.7
+    - Django REST Framework 3.15.2
+    - djangorestframework-simplejwt 5.3.0
+    - And other dependencies for file handling, API docs, and utilities
+  </Step>
+
+  <Step title="Run database migrations">
+    ```bash
+    python manage.py migrate
+    ```
+
+    This creates all necessary database tables for:
+    - Users and authentication
+    - Communities and councils
+    - Projects and periods
+    - Renditions and documents
+    - All other application models
+  </Step>
+
+  <Step title="Create test data (optional but recommended)">
+    ```bash
+    python create_test_data.py
+    ```
+
+    This creates:
+    - 3 sample communities (Lickanantay Norte, Sur, Consejo Atacameño)
+    - 2 budget periods for 2025 with $55M each
+    - 2 infrastructure projects
+    - 3 community members
+    - Sample users for testing
+  </Step>
+
+  <Step title="Create superuser (if not using test data)">
+    If you skipped test data creation, create an admin user:
+
+    ```bash
+    python manage.py createsuperuser
+    ```
+
+    Follow the prompts to set username, email, and password.
+  </Step>
+
+  <Step title="Start the Django development server">
+    ```bash
+    python manage.py runserver
+    ```
+
+    You should see:
+    ```
+    Starting development server at http://127.0.0.1:8000/
+    Quit the server with CONTROL-C.
+    ```
+  </Step>
+</Steps>
+
+<Check>
+  **Backend is running!** The Django API is now accessible at `http://127.0.0.1:8000/`
+</Check>
+
+## Step 3: Frontend Setup
+
+Open a **new terminal window** (keep the backend running) and follow these steps:
+
+<Steps>
+  <Step title="Navigate to frontend directory">
+    ```bash
+    cd frontend
+    ```
+  </Step>
+
+  <Step title="Install Node dependencies">
+    <CodeGroup>
+    ```bash npm
+    npm install
+    ```
+
+    ```bash yarn
+    yarn install
+    ```
+    </CodeGroup>
+
+    This installs:
+    - React 19.1.1
+    - React Router DOM 7.9.4
+    - Vite 7.1.7
+    - TailwindCSS 4.1.17
+    - Recharts 3.5.1
+    - DaisyUI 5.5.4
+  </Step>
+
+  <Step title="Start the Vite development server">
+    <CodeGroup>
+    ```bash npm
+    npm run dev
+    ```
+
+    ```bash yarn
+    yarn dev
+    ```
+    </CodeGroup>
+
+    You should see output similar to:
+    ```
+    VITE v7.1.7  ready in 234 ms
+
+    ➜  Local:   http://localhost:5173/
+    ➜  Network: use --host to expose
+    ➜  press h + enter to show help
+    ```
+  </Step>
+</Steps>
+
+<Check>
+  **Frontend is running!** The React app is now accessible at `http://localhost:5173/`
+</Check>
+
+## Step 4: Access the Application
+
+You now have both services running:
+
+<CardGroup cols={2}>
+  <Card title="Frontend Application" icon="browser" href="http://localhost:5173">
+    **http://localhost:5173**
+    
+    React UI with login, dashboard, and management interfaces
+  </Card>
+  <Card title="Backend API" icon="code" href="http://127.0.0.1:8000">
+    **http://127.0.0.1:8000**
+    
+    Django REST API endpoints
+  </Card>
+  <Card title="Django Admin" icon="user-shield" href="http://127.0.0.1:8000/admin">
+    **http://127.0.0.1:8000/admin**
+    
+    Django admin interface for data management
+  </Card>
+  <Card title="API Documentation" icon="book" href="http://127.0.0.1:8000/api/schema/swagger-ui/">
+    **http://127.0.0.1:8000/api/schema/swagger-ui/**
+    
+    Interactive API documentation
+  </Card>
+</CardGroup>
+
+## Step 5: Login to the Application
+
+If you created test data, you can use these pre-configured accounts:
+
+<CodeGroup>
+```bash Admin Consejo
+Username: admin_consejo
+Password: 123456
+Role: Council Administrator (full system access)
+```
+
+```bash Admin Comunidad Norte
+Username: admin_norte
+Password: 123456
+Role: Community Admin (Lickanantay Norte)
+```
+
+```bash Admin Comunidad Sur
+Username: admin_sur
+Password: 123456
+Role: Community Admin (Lickanantay Sur)
+```
+
+```bash Auditor
+Username: auditor1
+Password: 123456
+Role: Central Auditor (cross-community view)
+```
+</CodeGroup>
+
+<Steps>
+  <Step title="Open the frontend">
+    Navigate to `http://localhost:5173` in your browser
+  </Step>
+
+  <Step title="Login with test credentials">
+    Enter one of the usernames and passwords above
+  </Step>
+
+  <Step title="Explore the dashboard">
+    After login, you'll see:
+    - **KPIs**: Total allocated, available, and used budget
+    - **Projects**: List of all projects for your community
+    - **Recent Activity**: Latest project updates
+    - **Charts**: Visual budget execution metrics
+  </Step>
+</Steps>
+
+## Verify Everything Works
+
+Run these quick checks to ensure the system is properly configured:
+
+<Steps>
+  <Step title="Test API endpoint">
+    Open `http://127.0.0.1:8000/api/` in your browser. You should see the Django REST Framework browsable API.
+  </Step>
+
+  <Step title="Test authentication">
+    Try logging in with test credentials. A successful login confirms:
+    - JWT authentication is working
+    - CORS is configured correctly
+    - Frontend-backend communication is established
+  </Step>
+
+  <Step title="Check dashboard data">
+    If using test data, your dashboard should show:
+    - **Monto Total**: $55,000,000
+    - **Monto Disponible**: ~$55,000,000 (minus any approved projects)
+    - **Total Proyectos**: 1 or more projects
+  </Step>
+
+  <Step title="Browse projects">
+    Navigate to the Proyectos section and verify you can see the list of projects with their status and budget information.
+  </Step>
+</Steps>
+
+## Common Issues and Solutions
+
+<AccordionGroup>
+  <Accordion title="Backend won't start - Port 8000 already in use">
+    Another process is using port 8000. Either:
+    
+    **Option 1**: Kill the existing process
+    ```bash
+    # Linux/macOS
+    lsof -ti:8000 | xargs kill -9
+    
+    # Windows
+    netstat -ano | findstr :8000
+    taskkill /PID <PID> /F
+    ```
+    
+    **Option 2**: Use a different port
+    ```bash
+    python manage.py runserver 8001
+    ```
+    
+    Remember to update the frontend API URL if you change the port.
+  </Accordion>
+
+  <Accordion title="Frontend won't start - Port 5173 already in use">
+    Vite will automatically try the next available port (5174, 5175, etc.). Check the terminal output for the actual URL.
+    
+    Alternatively, kill the process on port 5173:
+    ```bash
+    # Linux/macOS
+    lsof -ti:5173 | xargs kill -9
+    ```
+  </Accordion>
+
+  <Accordion title="CORS errors when logging in">
+    Ensure both servers are running and the backend CORS configuration includes the frontend URL.
+    
+    In `backend/auditoriapp/settings.py`, verify:
+    ```python
+    CORS_ALLOWED_ORIGINS = [
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+    ]
+    CORS_ALLOW_CREDENTIALS = True
+    ```
+  </Accordion>
+
+  <Accordion title="Login fails with 401 Unauthorized">
+    This usually means:
+    1. Wrong credentials - double-check username/password
+    2. User doesn't exist - run `create_test_data.py` or create a superuser
+    3. Database not migrated - run `python manage.py migrate`
+  </Accordion>
+
+  <Accordion title="Frontend shows empty dashboard">
+    If you didn't create test data:
+    1. Login to Django admin at `http://127.0.0.1:8000/admin`
+    2. Create a Community
+    3. Create a Period with budget allocation
+    4. Assign your user to that community
+    
+    Or simply run `python create_test_data.py` to populate sample data.
+  </Accordion>
+
+  <Accordion title="Module not found errors">
+    **Backend**: Make sure your virtual environment is activated (`(venv)` in prompt) and all dependencies are installed:
+    ```bash
+    pip install -r requirements.txt
+    ```
+    
+    **Frontend**: Delete `node_modules` and reinstall:
+    ```bash
+    rm -rf node_modules
+    npm install
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## What's Next?
+
+<CardGroup cols={2}>
+  <Card title="Explore Features" icon="compass">
+    - Create a new project
+    - Submit a rendition
+    - Upload documents
+    - Approve/reject submissions
+  </Card>
+  <Card title="Understand the Architecture" icon="building">
+    Review the [Introduction](/introduction) to learn about multi-tenancy, roles, and workflows
+  </Card>
+  <Card title="Development Setup" icon="code">
+    See the [Installation](/installation) guide for PostgreSQL setup, environment variables, and production configuration
+  </Card>
+  <Card title="API Integration" icon="plug">
+    Explore the API documentation at `http://127.0.0.1:8000/api/schema/swagger-ui/`
+  </Card>
+</CardGroup>
+
+## Quick Reference
+
+### Backend Commands
+
+```bash
+# Activate virtual environment
+source venv/bin/activate  # Linux/macOS
+venv\Scripts\activate     # Windows
+
+# Start Django server
+python manage.py runserver
+
+# Create migrations after model changes
+python manage.py makemigrations
+python manage.py migrate
+
+# Create superuser
+python manage.py createsuperuser
+
+# Access Django shell
+python manage.py shell
+```
+
+### Frontend Commands
+
+```bash
+# Start development server
+npm run dev
+
+# Build for production
+npm run build
+
+# Preview production build
+npm run preview
+
+# Lint code
+npm run lint
+```
+
+### Access URLs
+
+| Service | URL | Purpose |
+|---------|-----|----------|
+| Frontend | http://localhost:5173 | React application |
+| Backend API | http://127.0.0.1:8000 | Django REST API |
+| Admin Panel | http://127.0.0.1:8000/admin | Django admin |
+| API Docs (Swagger) | http://127.0.0.1:8000/api/schema/swagger-ui/ | Interactive API docs |
+| API Docs (ReDoc) | http://127.0.0.1:8000/api/schema/redoc/ | Alternative API docs |
+
+<Check>
+  You're all set! Start exploring Auditoriapp and building your fund management workflows.
+</Check>

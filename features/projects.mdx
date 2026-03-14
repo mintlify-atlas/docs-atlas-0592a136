@@ -1,0 +1,340 @@
+---
+title: 'Projects'
+description: 'Complete project lifecycle management from formulation to closure'
+icon: 'folder-open'
+---
+
+## Overview
+
+Projects (Proyectos) are the core work units in Auditoriapp. Each project goes through a structured workflow with state transitions, governance approvals, budget tracking, and progress reporting.
+
+## Data Model
+
+<CodeGroup>
+```python models.py
+ESTADO_CHOICES = [
+    ('borrador', 'Borrador'),
+    ('revision_interna', 'En Revisión Interna'),
+    ('revision_cpa', 'En Revisión CPA'),
+    ('observaciones', 'Con Observaciones'),
+    ('aprobado', 'Aprobado'),
+    ('ejecucion', 'En Ejecución'),
+    ('cierre', 'Cierre'),
+]
+
+class Proyecto(models.Model):
+    comunidad = models.ForeignKey('comunidades.Comunidad', on_delete=models.CASCADE)
+    periodo = models.ForeignKey('periodos.Periodo', on_delete=models.CASCADE)
+    nombre = models.CharField(max_length=255)
+    descripcion = models.TextField(default='') 
+    fecha_inicio = models.DateField(null=True, blank=True) 
+    fecha_fin = models.DateField(null=True, blank=True)
+    presupuesto_total = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    
+    estado = models.CharField(max_length=50, choices=ESTADO_CHOICES, default='borrador')
+    total_rendido = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    estado_rendicion = models.CharField(max_length=50, default='Pendiente')
+    
+    # Formulation fields
+    objetivos = models.TextField(blank=True, default='')
+    justificacion = models.TextField(blank=True, default='')
+    beneficiarios_estimados = models.PositiveIntegerField(default=0)
+
+    # Governance fields
+    quorum_asamblea = models.PositiveIntegerField(default=0)
+    firma_presidente = models.BooleanField(default=False)
+    fecha_firma_presidente = models.DateTimeField(null=True, blank=True)
+```
+</CodeGroup>
+
+## Project States
+
+Projects follow a controlled state machine:
+
+<Steps>
+  <Step title="Borrador">
+    Initial draft state. Project team fills in objectives, budget, and beneficiaries.
+  </Step>
+  
+  <Step title="Revisión Interna">
+    Internal review by community leadership (Presidente/Directorio).
+  </Step>
+  
+  <Step title="Revisión CPA">
+    External audit by CPA (Certified Public Accountant).
+  </Step>
+  
+  <Step title="Observaciones">
+    CPA has issued observations requiring corrections.
+  </Step>
+  
+  <Step title="Aprobado">
+    CPA has approved the project for execution.
+  </Step>
+  
+  <Step title="Ejecución">
+    Project is actively being executed with expense tracking.
+  </Step>
+  
+  <Step title="Cierre">
+    Project completed and closed.
+  </Step>
+</Steps>
+
+## State Transitions
+
+### Transition Rules
+
+The system enforces role-based state transitions:
+
+<CodeGroup>
+```python State Change Endpoint
+@action(detail=True, methods=['post'])
+def cambiar_estado(self, request, pk=None):
+    proyecto = self.get_object()
+    nuevo_estado = request.data.get('nuevo_estado')
+    comentario = request.data.get('comentario', '')
+
+    # Only CPA can approve
+    if nuevo_estado == 'aprobado':
+        if request.user.rol != 'cpa':
+            return Response({'error': 'Solo el CPA puede aprobar proyectos'}, 
+                          status=status.HTTP_403_FORBIDDEN)
+        if proyecto.estado != 'revision_cpa':
+            return Response({'error': 'Debe estar en revisión por CPA'}, 
+                          status=status.HTTP_400_BAD_REQUEST)
+
+    # President/Board sends to CPA
+    elif nuevo_estado == 'revision_cpa':
+        if request.user.rol not in ['presidente', 'directorio', 'admin']:
+            return Response({'error': 'Solo Presidente/Directorio pueden enviar a CPA'}, 
+                          status=status.HTTP_403_FORBIDDEN)
+        if proyecto.estado != 'revision_interna':
+            return Response({'error': 'Debe pasar revisión interna primero'}, 
+                          status=status.HTTP_400_BAD_REQUEST)
+
+    # Record state change
+    estado_anterior = proyecto.estado
+    proyecto.estado = nuevo_estado
+    proyecto.save()
+
+    HistorialEstado.objects.create(
+        proyecto=proyecto,
+        estado_anterior=estado_anterior,
+        estado_nuevo=nuevo_estado,
+        usuario=request.user,
+        comentario=comentario
+    )
+
+    return Response({
+        'message': f'Estado cambiado a {nuevo_estado}',
+        'estado_anterior': estado_anterior,
+        'estado_nuevo': nuevo_estado
+    })
+```
+</CodeGroup>
+
+<Warning>
+State transitions are audited in the `HistorialEstado` table, creating a complete audit trail.
+</Warning>
+
+## Governance & Validation
+
+### Assembly Approval
+
+<ParamField path="quorum_asamblea" type="integer">
+  Number of assembly members present (validates democratic approval)
+</ParamField>
+
+### Presidential Signature
+
+<ParamField path="firma_presidente" type="boolean">
+  Digital approval flag from community president
+</ParamField>
+
+<ParamField path="fecha_firma_presidente" type="datetime">
+  Timestamp of presidential approval
+</ParamField>
+
+<Info>
+These governance fields ensure projects have proper community authorization before execution.
+</Info>
+
+## Progress Tracking
+
+### Physical Progress Reports
+
+Projects can have multiple progress reports:
+
+```python
+class ReporteAvance(models.Model):
+    proyecto = models.ForeignKey(Proyecto, on_delete=models.CASCADE, 
+                                related_name='reportes_avance')
+    autor = models.ForeignKey('usuarios.CustomUser', on_delete=models.SET_NULL, null=True)
+    fecha_reporte = models.DateField(auto_now_add=True)
+    
+    porcentaje_avance = models.PositiveIntegerField(help_text="0-100")
+    observaciones = models.TextField()
+    foto_avance = models.ImageField(upload_to='avances/', null=True, blank=True)
+```
+
+<Note>
+Only users with the ITO (Inspector Técnico de Obras) or Admin role can create progress reports.
+</Note>
+
+## User Workflows
+
+### Project Creation
+
+<Steps>
+  <Step title="Draft Project">
+    User creates project in `borrador` state:
+    ```json
+    {
+      "nombre": "Construcción Plaza Comunitaria",
+      "periodo": 1,
+      "presupuesto_total": 15000000.00,
+      "objetivos": "Crear espacio recreativo para la comunidad",
+      "beneficiarios_estimados": 500
+    }
+    ```
+  </Step>
+  
+  <Step title="Attach Documents">
+    Upload required documents (actas, cotizaciones) through the Documents module.
+  </Step>
+  
+  <Step title="Assembly Approval">
+    Record quorum and get presidential signature:
+    ```json
+    {
+      "quorum_asamblea": 42,
+      "firma_presidente": true
+    }
+    ```
+  </Step>
+  
+  <Step title="Internal Review">
+    Change state to `revision_interna` for community leadership review.
+  </Step>
+  
+  <Step title="CPA Review">
+    President/Board sends to CPA by changing state to `revision_cpa`.
+  </Step>
+  
+  <Step title="Approval or Observations">
+    CPA either:
+    - Approves → `aprobado`
+    - Issues observations → `observaciones` (return to draft)
+  </Step>
+  
+  <Step title="Execution">
+    Once approved, project moves to `ejecucion` and can have renditions recorded.
+  </Step>
+</Steps>
+
+### Tracking Overdue Projects
+
+The dashboard identifies overdue projects:
+
+```python
+hoy = timezone.now().date()
+proyectos_atrasados = proyectos_qs.filter(
+    fecha_fin__lt=hoy
+).exclude(estado__in=['cierre', 'rechazado']).count()
+```
+
+## API Endpoints
+
+<CardGroup cols={2}>
+  <Card title="List Projects" icon="list">
+    `GET /api/proyectos/`
+    
+    Filtered by user's community
+  </Card>
+  
+  <Card title="Create Project" icon="plus">
+    `POST /api/proyectos/`
+    
+    Creates new project in borrador state
+  </Card>
+  
+  <Card title="Change State" icon="arrow-right">
+    `POST /api/proyectos/{id}/cambiar_estado/`
+    
+    Transitions project to new state
+  </Card>
+  
+  <Card title="Progress Report" icon="chart-line">
+    `POST /api/reportes-avance/`
+    
+    Records physical progress
+  </Card>
+</CardGroup>
+
+### Example: Change State Request
+
+```json Request
+{
+  "nuevo_estado": "aprobado",
+  "comentario": "Proyecto aprobado. Presupuesto ajustado y validado."
+}
+```
+
+```json Response
+{
+  "message": "Estado cambiado a aprobado",
+  "estado_anterior": "revision_cpa",
+  "estado_nuevo": "aprobado"
+}
+```
+
+## Financial Integration
+
+### Budget Tracking
+
+```python
+presupuesto_total = Proyecto.objects.filter(
+    comunidad=comunidad
+).aggregate(Sum('presupuesto_total'))['presupuesto_total__sum']
+```
+
+### Expense Tracking
+
+```python
+total_rendido = Rendicion.objects.filter(
+    proyecto__comunidad=comunidad
+).aggregate(Sum('monto_rendido'))['monto_rendido__sum']
+```
+
+<Tip>
+Compare `presupuesto_total` vs `total_rendido` to monitor execution percentage.
+</Tip>
+
+## Audit Trail
+
+### State History
+
+Every state change is recorded:
+
+```python
+class HistorialEstado(models.Model):
+    proyecto = models.ForeignKey(Proyecto, on_delete=models.CASCADE, 
+                                related_name='historial')
+    estado_anterior = models.CharField(max_length=50, choices=ESTADO_CHOICES)
+    estado_nuevo = models.CharField(max_length=50, choices=ESTADO_CHOICES)
+    usuario = models.ForeignKey('usuarios.CustomUser', on_delete=models.SET_NULL, null=True)
+    fecha = models.DateTimeField(auto_now_add=True)
+    comentario = models.TextField(blank=True)
+```
+
+<Info>
+This creates a complete audit trail showing who changed what, when, and why.
+</Info>
+
+## Related Features
+
+- [Renditions](/features/renditions) - Track project expenses
+- [Documents](/features/documents) - Attach supporting documents
+- [Reports](/features/reports) - Progress and financial reports
+- [Periods](/features/periods) - Projects belong to periods

@@ -1,0 +1,837 @@
+---
+title: 'Production Deployment'
+description: 'Complete production deployment checklist, security settings, and optimization'
+icon: 'shield-check'
+---
+
+## Pre-Deployment Checklist
+
+<Warning>
+Complete ALL items in this checklist before deploying to production. Skipping security steps can expose sensitive data.
+</Warning>
+
+<Steps>
+  <Step title="Security Configuration">
+    - [ ] Set `DEBUG=False` in environment variables
+    - [ ] Generate new `SECRET_KEY` (never reuse development key)
+    - [ ] Configure `ALLOWED_HOSTS` with your domain(s)
+    - [ ] Set up HTTPS/SSL certificate
+    - [ ] Enable security middleware settings
+    - [ ] Review CORS settings (remove `CORS_ALLOW_ALL_ORIGINS`)
+  </Step>
+  
+  <Step title="Database Configuration">
+    - [ ] Set up production database (PostgreSQL/MySQL)
+    - [ ] Create database user with strong password
+    - [ ] Run all migrations: `python manage.py migrate`
+    - [ ] Create superuser: `python manage.py createsuperuser`
+    - [ ] Configure automated backups
+    - [ ] Test database connection
+  </Step>
+  
+  <Step title="Static and Media Files">
+    - [ ] Configure `STATIC_ROOT` and `MEDIA_ROOT`
+    - [ ] Run `collectstatic`: `python manage.py collectstatic --noinput`
+    - [ ] Set up WhiteNoise or CDN for static files
+    - [ ] Configure media file storage (local or S3)
+    - [ ] Set proper permissions on media directory
+  </Step>
+  
+  <Step title="Application Server">
+    - [ ] Install and configure Gunicorn
+    - [ ] Set up process manager (systemd/supervisor)
+    - [ ] Configure worker count and timeout
+    - [ ] Test application startup
+    - [ ] Configure logging
+  </Step>
+  
+  <Step title="Web Server and Proxy">
+    - [ ] Install Nginx or Apache
+    - [ ] Configure reverse proxy to Gunicorn
+    - [ ] Set up SSL/TLS certificate (Let's Encrypt)
+    - [ ] Configure static file serving
+    - [ ] Set up gzip compression
+    - [ ] Configure security headers
+  </Step>
+  
+  <Step title="Background Services">
+    - [ ] Set up Redis for Celery
+    - [ ] Configure Celery workers
+    - [ ] Set up Celery Beat for scheduled tasks
+    - [ ] Configure monitoring for background tasks
+  </Step>
+  
+  <Step title="Monitoring and Logging">
+    - [ ] Configure Django logging
+    - [ ] Set up application monitoring (Sentry recommended)
+    - [ ] Configure server monitoring
+    - [ ] Set up log rotation
+    - [ ] Create health check endpoint
+  </Step>
+  
+  <Step title="Frontend Build">
+    - [ ] Update API URLs in frontend config
+    - [ ] Run production build: `npm run build`
+    - [ ] Deploy built files to web server
+    - [ ] Test frontend-backend connectivity
+  </Step>
+</Steps>
+
+## Django Security Settings
+
+### Essential Security Configuration
+
+Add these settings to your production `settings.py` or configure via environment variables:
+
+```python Production Security Settings
+import os
+from decouple import config
+
+# SECURITY WARNING: don't run with debug turned on in production!
+DEBUG = config('DEBUG', default=False, cast=bool)
+
+# Security settings
+SECRET_KEY = config('SECRET_KEY')
+ALLOWED_HOSTS = config('ALLOWED_HOSTS', default='').split(',')
+
+# HTTPS/SSL
+if not DEBUG:
+    SECURE_SSL_REDIRECT = True
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    SECURE_BROWSER_XSS_FILTER = True
+    SECURE_CONTENT_TYPE_NOSNIFF = True
+    X_FRAME_OPTIONS = 'DENY'
+    SECURE_HSTS_SECONDS = 31536000  # 1 year
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = True
+    SECURE_HSTS_PRELOAD = True
+
+# CORS configuration (remove CORS_ALLOW_ALL_ORIGINS)
+CORS_ALLOWED_ORIGINS = config('CORS_ALLOWED_ORIGINS', default='').split(',')
+CORS_ALLOW_CREDENTIALS = True
+
+# Trust proxy headers (if behind Nginx/Apache)
+SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+```
+
+<Warning>
+**Critical**: The development settings in `settings.py:180` have `CORS_ALLOW_ALL_ORIGINS = True`. This MUST be removed or set to `False` in production.
+</Warning>
+
+### Update CORS Settings
+
+```python Remove This (Line 180 in settings.py)
+CORS_ALLOW_ALL_ORIGINS = True  # ❌ DANGEROUS IN PRODUCTION
+```
+
+```python Replace With
+CORS_ALLOWED_ORIGINS = [
+    "https://yourdomain.com",
+    "https://www.yourdomain.com",
+]
+CORS_ALLOW_CREDENTIALS = True
+```
+
+## Gunicorn Configuration
+
+### Install Gunicorn
+
+Gunicorn is already in `requirements.txt`:
+
+```bash
+pip install gunicorn==22.0.0
+```
+
+### Gunicorn Configuration File
+
+Create `gunicorn_config.py` in your backend directory:
+
+```python backend/gunicorn_config.py
+import multiprocessing
+
+# Server socket
+bind = "127.0.0.1:8000"
+backlog = 2048
+
+# Worker processes
+workers = multiprocessing.cpu_count() * 2 + 1
+worker_class = "sync"
+worker_connections = 1000
+timeout = 120
+keepalive = 5
+
+# Process naming
+proc_name = 'auditoriapp'
+
+# Logging
+accesslog = '/var/log/auditoriapp/access.log'
+errorlog = '/var/log/auditoriapp/error.log'
+loglevel = 'info'
+access_log_format = '%(h)s %(l)s %(u)s %(t)s "%(r)s" %(s)s %(b)s "%(f)s" "%(a)s"'
+
+# Server mechanics
+daemon = False  # Systemd will manage this
+pidfile = '/var/run/auditoriapp/gunicorn.pid'
+user = None
+group = None
+tmp_upload_dir = None
+
+# SSL (if terminating SSL at Gunicorn instead of Nginx)
+# keyfile = '/path/to/key.pem'
+# certfile = '/path/to/cert.pem'
+```
+
+### Systemd Service
+
+Create `/etc/systemd/system/auditoriapp.service`:
+
+```ini systemd service
+[Unit]
+Description=Auditoriapp Gunicorn Application
+After=network.target
+
+[Service]
+Type=notify
+User=www-data
+Group=www-data
+WorkingDirectory=/var/www/auditoriapp/backend
+Environment="PATH=/var/www/auditoriapp/venv/bin"
+EnvironmentFile=/var/www/auditoriapp/.env
+ExecStart=/var/www/auditoriapp/venv/bin/gunicorn \
+    --config /var/www/auditoriapp/backend/gunicorn_config.py \
+    auditoriapp.wsgi:application
+ExecReload=/bin/kill -s HUP $MAINPID
+KillMode=mixed
+TimeoutStopSec=5
+PrivateTmp=true
+Restart=on-failure
+RestartSec=5s
+
+[Install]
+WantedBy=multi-user.target
+```
+
+### Start Gunicorn Service
+
+```bash
+# Create log directories
+sudo mkdir -p /var/log/auditoriapp
+sudo mkdir -p /var/run/auditoriapp
+sudo chown www-data:www-data /var/log/auditoriapp
+sudo chown www-data:www-data /var/run/auditoriapp
+
+# Enable and start service
+sudo systemctl daemon-reload
+sudo systemctl enable auditoriapp
+sudo systemctl start auditoriapp
+
+# Check status
+sudo systemctl status auditoriapp
+
+# View logs
+sudo journalctl -u auditoriapp -f
+```
+
+## Nginx Configuration
+
+### Install Nginx
+
+```bash Ubuntu/Debian
+sudo apt update
+sudo apt install nginx
+sudo systemctl start nginx
+sudo systemctl enable nginx
+```
+
+### Nginx Server Block
+
+Create `/etc/nginx/sites-available/auditoriapp`:
+
+```nginx /etc/nginx/sites-available/auditoriapp
+upstream auditoriapp_backend {
+    server 127.0.0.1:8000 fail_timeout=0;
+}
+
+server {
+    listen 80;
+    listen [::]:80;
+    server_name yourdomain.com www.yourdomain.com;
+    
+    # Redirect HTTP to HTTPS
+    return 301 https://$server_name$request_uri;
+}
+
+server {
+    listen 443 ssl http2;
+    listen [::]:443 ssl http2;
+    server_name yourdomain.com www.yourdomain.com;
+
+    # SSL Configuration
+    ssl_certificate /etc/letsencrypt/live/yourdomain.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/yourdomain.com/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_ciphers HIGH:!aNULL:!MD5;
+    ssl_prefer_server_ciphers on;
+    ssl_session_cache shared:SSL:10m;
+    ssl_session_timeout 10m;
+
+    # Security headers
+    add_header Strict-Transport-Security "max-age=31536000; includeSubDomains; preload" always;
+    add_header X-Frame-Options "DENY" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-XSS-Protection "1; mode=block" always;
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+
+    # Logging
+    access_log /var/log/nginx/auditoriapp_access.log;
+    error_log /var/log/nginx/auditoriapp_error.log;
+
+    # Client max body size (for file uploads)
+    client_max_body_size 20M;
+
+    # Static files (Django collected static)
+    location /static/ {
+        alias /var/www/auditoriapp/backend/staticfiles/;
+        expires 30d;
+        add_header Cache-Control "public, immutable";
+    }
+
+    # Media files (user uploads)
+    location /media/ {
+        alias /var/www/auditoriapp/backend/media/;
+        expires 7d;
+        add_header Cache-Control "public";
+    }
+
+    # API endpoints
+    location /api/ {
+        proxy_pass http://auditoriapp_backend;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_redirect off;
+        proxy_buffering off;
+    }
+
+    # Django admin
+    location /admin/ {
+        proxy_pass http://auditoriapp_backend;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    # React frontend (root)
+    location / {
+        root /var/www/auditoriapp/frontend/dist;
+        try_files $uri $uri/ /index.html;
+        expires 1h;
+        add_header Cache-Control "public";
+    }
+
+    # Gzip compression
+    gzip on;
+    gzip_vary on;
+    gzip_min_length 1024;
+    gzip_types text/plain text/css text/xml text/javascript 
+               application/x-javascript application/xml+rss 
+               application/javascript application/json;
+}
+```
+
+### Enable Nginx Site
+
+```bash
+# Create symlink
+sudo ln -s /etc/nginx/sites-available/auditoriapp /etc/nginx/sites-enabled/
+
+# Test configuration
+sudo nginx -t
+
+# Reload Nginx
+sudo systemctl reload nginx
+```
+
+### SSL Certificate with Let's Encrypt
+
+```bash
+# Install Certbot
+sudo apt install certbot python3-certbot-nginx
+
+# Obtain certificate
+sudo certbot --nginx -d yourdomain.com -d www.yourdomain.com
+
+# Test auto-renewal
+sudo certbot renew --dry-run
+
+# Auto-renewal is configured via systemd timer
+sudo systemctl status certbot.timer
+```
+
+## Static Files Configuration
+
+### WhiteNoise Setup
+
+WhiteNoise is already in `requirements.txt:56`:
+
+```python Update settings.py Middleware
+MIDDLEWARE = [
+    'django.middleware.security.SecurityMiddleware',
+    'whitenoise.middleware.WhiteNoiseMiddleware',  # Add this line
+    'corsheaders.middleware.CorsMiddleware',
+    'django.contrib.sessions.middleware.SessionMiddleware',
+    # ... rest of middleware
+]
+```
+
+```python Static Files Settings
+# Static files configuration
+STATIC_URL = '/static/'
+STATIC_ROOT = BASE_DIR / 'staticfiles'
+STATICFILES_STORAGE = 'whitenoise.storage.CompressedManifestStaticFilesStorage'
+
+# Media files configuration
+MEDIA_URL = '/media/'
+MEDIA_ROOT = BASE_DIR / 'media'
+```
+
+### Collect Static Files
+
+```bash
+# Collect all static files
+python manage.py collectstatic --noinput
+
+# Verify
+ls -la staticfiles/
+```
+
+## Celery Configuration
+
+### Celery Worker Service
+
+Create `/etc/systemd/system/auditoriapp-celery.service`:
+
+```ini
+[Unit]
+Description=Auditoriapp Celery Worker
+After=network.target redis.service
+
+[Service]
+Type=forking
+User=www-data
+Group=www-data
+WorkingDirectory=/var/www/auditoriapp/backend
+EnvironmentFile=/var/www/auditoriapp/.env
+ExecStart=/var/www/auditoriapp/venv/bin/celery -A auditoriapp worker \
+    --loglevel=info \
+    --logfile=/var/log/auditoriapp/celery-worker.log \
+    --pidfile=/var/run/auditoriapp/celery-worker.pid
+Restart=on-failure
+RestartSec=10s
+
+[Install]
+WantedBy=multi-user.target
+```
+
+### Celery Beat Service (Scheduled Tasks)
+
+Create `/etc/systemd/system/auditoriapp-celery-beat.service`:
+
+```ini
+[Unit]
+Description=Auditoriapp Celery Beat
+After=network.target redis.service
+
+[Service]
+Type=simple
+User=www-data
+Group=www-data
+WorkingDirectory=/var/www/auditoriapp/backend
+EnvironmentFile=/var/www/auditoriapp/.env
+ExecStart=/var/www/auditoriapp/venv/bin/celery -A auditoriapp beat \
+    --loglevel=info \
+    --logfile=/var/log/auditoriapp/celery-beat.log \
+    --pidfile=/var/run/auditoriapp/celery-beat.pid
+Restart=on-failure
+RestartSec=10s
+
+[Install]
+WantedBy=multi-user.target
+```
+
+### Start Celery Services
+
+```bash
+sudo systemctl enable auditoriapp-celery
+sudo systemctl enable auditoriapp-celery-beat
+sudo systemctl start auditoriapp-celery
+sudo systemctl start auditoriapp-celery-beat
+
+# Check status
+sudo systemctl status auditoriapp-celery
+sudo systemctl status auditoriapp-celery-beat
+```
+
+## Frontend Deployment
+
+### Build Frontend
+
+```bash
+cd frontend/react
+
+# Update API base URL in .env.production
+echo "VITE_API_URL=https://yourdomain.com/api" > .env.production
+
+# Install dependencies
+npm install
+
+# Build for production
+npm run build
+
+# Built files are in dist/
+ls -la dist/
+```
+
+### Deploy Frontend Files
+
+```bash
+# Copy built files to web server
+sudo cp -r dist/* /var/www/auditoriapp/frontend/dist/
+
+# Set permissions
+sudo chown -R www-data:www-data /var/www/auditoriapp/frontend/dist
+```
+
+## Logging Configuration
+
+### Django Logging
+
+Add to `settings.py`:
+
+```python Logging Configuration
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'formatters': {
+        'verbose': {
+            'format': '{levelname} {asctime} {module} {process:d} {thread:d} {message}',
+            'style': '{',
+        },
+        'simple': {
+            'format': '{levelname} {message}',
+            'style': '{',
+        },
+    },
+    'filters': {
+        'require_debug_false': {
+            '()': 'django.utils.log.RequireDebugFalse',
+        },
+    },
+    'handlers': {
+        'file': {
+            'level': 'INFO',
+            'class': 'logging.handlers.RotatingFileHandler',
+            'filename': '/var/log/auditoriapp/django.log',
+            'maxBytes': 1024 * 1024 * 10,  # 10MB
+            'backupCount': 5,
+            'formatter': 'verbose',
+        },
+        'error_file': {
+            'level': 'ERROR',
+            'class': 'logging.handlers.RotatingFileHandler',
+            'filename': '/var/log/auditoriapp/django-error.log',
+            'maxBytes': 1024 * 1024 * 10,
+            'backupCount': 5,
+            'formatter': 'verbose',
+        },
+        'console': {
+            'level': 'INFO',
+            'class': 'logging.StreamHandler',
+            'formatter': 'simple',
+        },
+    },
+    'root': {
+        'handlers': ['console', 'file', 'error_file'],
+        'level': 'INFO',
+    },
+    'loggers': {
+        'django': {
+            'handlers': ['file', 'error_file'],
+            'level': 'INFO',
+            'propagate': False,
+        },
+        'django.request': {
+            'handlers': ['error_file'],
+            'level': 'ERROR',
+            'propagate': False,
+        },
+    },
+}
+```
+
+### Log Rotation
+
+Create `/etc/logrotate.d/auditoriapp`:
+
+```bash
+/var/log/auditoriapp/*.log {
+    daily
+    rotate 30
+    compress
+    delaycompress
+    notifempty
+    create 0644 www-data www-data
+    sharedscripts
+    postrotate
+        systemctl reload auditoriapp > /dev/null 2>&1 || true
+    endscript
+}
+```
+
+## Performance Optimization
+
+### Database Connection Pooling
+
+```python settings.py
+DATABASES = {
+    'default': {
+        # ... your database config
+        'CONN_MAX_AGE': 600,  # Keep connections alive for 10 minutes
+        'OPTIONS': {
+            'connect_timeout': 10,
+        },
+    }
+}
+```
+
+### Caching with Redis
+
+```python settings.py
+CACHES = {
+    'default': {
+        'BACKEND': 'django.core.cache.backends.redis.RedisCache',
+        'LOCATION': 'redis://127.0.0.1:6379/1',
+        'OPTIONS': {
+            'CLIENT_CLASS': 'django_redis.client.DefaultClient',
+        },
+        'KEY_PREFIX': 'auditoriapp',
+        'TIMEOUT': 300,  # 5 minutes
+    }
+}
+```
+
+## Monitoring and Health Checks
+
+### Health Check Endpoint
+
+Create `backend/health/views.py`:
+
+```python
+from django.http import JsonResponse
+from django.db import connection
+from django.core.cache import cache
+
+def health_check(request):
+    health = {
+        'status': 'healthy',
+        'checks': {}
+    }
+    
+    # Database check
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute('SELECT 1')
+        health['checks']['database'] = 'ok'
+    except Exception as e:
+        health['status'] = 'unhealthy'
+        health['checks']['database'] = f'error: {str(e)}'
+    
+    # Cache check
+    try:
+        cache.set('health_check', 'ok', 10)
+        result = cache.get('health_check')
+        health['checks']['cache'] = 'ok' if result == 'ok' else 'error'
+    except Exception as e:
+        health['checks']['cache'] = f'error: {str(e)}'
+    
+    status_code = 200 if health['status'] == 'healthy' else 503
+    return JsonResponse(health, status=status_code)
+```
+
+### Add to URLs
+
+```python backend/auditoriapp/urls.py
+from health.views import health_check
+
+urlpatterns = [
+    # ...
+    path('health/', health_check, name='health'),
+]
+```
+
+## cPanel Deployment
+
+<Note>
+For shared hosting environments using cPanel.
+</Note>
+
+### Steps
+
+1. **Upload Files**:
+   - Upload `backend/` directory via FTP or File Manager
+   - Place outside `public_html` for security
+
+2. **Setup Python App**:
+   - In cPanel, go to "Setup Python App"
+   - Python Version: 3.10+
+   - Application Root: `/home/username/auditoriapp/backend`
+   - Application URL: `/` or subdomain
+   - Application Startup File: `passenger_wsgi.py`
+
+3. **Create passenger_wsgi.py**:
+   ```python
+   import os
+   import sys
+   
+   sys.path.insert(0, os.path.dirname(__file__))
+   
+   os.environ['DJANGO_SETTINGS_MODULE'] = 'auditoriapp.settings'
+   
+   from django.core.wsgi import get_wsgi_application
+   application = get_wsgi_application()
+   ```
+
+4. **Install Dependencies**:
+   ```bash
+   source /home/username/virtualenv/auditoriapp/3.10/bin/activate
+   pip install -r requirements.txt
+   ```
+
+5. **Run Django Commands**:
+   ```bash
+   python manage.py collectstatic --noinput
+   python manage.py migrate
+   python manage.py createsuperuser
+   ```
+
+6. **Configure Environment Variables** in cPanel Python App interface
+
+## Post-Deployment Testing
+
+### Backend Tests
+
+```bash
+# Test API endpoints
+curl https://yourdomain.com/api/health/
+
+# Test authentication
+curl -X POST https://yourdomain.com/api/token/ \
+  -H "Content-Type: application/json" \
+  -d '{"username":"admin","password":"your_password"}'
+
+# Test static files
+curl -I https://yourdomain.com/static/admin/css/base.css
+```
+
+### Frontend Tests
+
+1. Open `https://yourdomain.com` in browser
+2. Test login functionality
+3. Check browser console for errors
+4. Verify API requests are going to correct URL
+5. Test role-based access control
+
+## Maintenance Tasks
+
+### Regular Maintenance Checklist
+
+- **Daily**: Check application logs for errors
+- **Weekly**: Review database backup success
+- **Weekly**: Monitor disk space usage
+- **Monthly**: Update dependencies with security patches
+- **Monthly**: Review and rotate logs
+- **Quarterly**: Review and update SSL certificates (if not auto-renewing)
+- **Quarterly**: Database vacuum/optimize
+
+### Update Deployment
+
+```bash Deploy Updates
+# Pull latest code
+cd /var/www/auditoriapp
+git pull origin main
+
+# Activate virtual environment
+source venv/bin/activate
+
+# Update dependencies
+pip install -r backend/requirements.txt
+
+# Run migrations
+python backend/manage.py migrate
+
+# Collect static files
+python backend/manage.py collectstatic --noinput
+
+# Rebuild frontend
+cd frontend/react
+npm install
+npm run build
+sudo cp -r dist/* /var/www/auditoriapp/frontend/dist/
+
+# Restart services
+sudo systemctl restart auditoriapp
+sudo systemctl restart auditoriapp-celery
+sudo systemctl reload nginx
+```
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="500 Internal Server Error">
+    **Check**:
+    - Gunicorn logs: `sudo journalctl -u auditoriapp -n 50`
+    - Django error log: `tail -f /var/log/auditoriapp/django-error.log`
+    - Nginx error log: `tail -f /var/log/nginx/auditoriapp_error.log`
+    - Verify `DEBUG=False` and check for missing static files
+  </Accordion>
+
+  <Accordion title="Static Files Not Loading">
+    **Solutions**:
+    - Verify `collectstatic` ran successfully
+    - Check Nginx static file location matches `STATIC_ROOT`
+    - Verify file permissions: `ls -la /var/www/auditoriapp/backend/staticfiles`
+    - Check browser console for CORS errors
+  </Accordion>
+
+  <Accordion title="Database Connection Issues">
+    **Check**:
+    - Database service status: `sudo systemctl status postgresql`
+    - Database credentials in `.env` file
+    - Firewall rules allowing database connections
+    - `pg_hba.conf` for PostgreSQL authentication
+  </Accordion>
+
+  <Accordion title="CORS Errors">
+    **Solutions**:
+    - Verify `CORS_ALLOWED_ORIGINS` includes your frontend domain
+    - Remove `CORS_ALLOW_ALL_ORIGINS = True` in production
+    - Check `CORS_ALLOW_CREDENTIALS = True`
+    - Verify frontend is using correct API URL
+  </Accordion>
+</AccordionGroup>
+
+## Next Steps
+
+<CardGroup cols={3}>
+  <Card title="User Management" icon="users" href="/concepts/roles-permissions">
+    Set up users and roles
+  </Card>
+  <Card title="API Documentation" icon="book" href="/api/auth/login">
+    Explore API endpoints
+  </Card>
+  <Card title="Monitoring Setup" icon="chart-line" href="/development">
+    Configure monitoring and alerts
+  </Card>
+</CardGroup>

@@ -1,0 +1,147 @@
+---
+title: 'Manage Communities'
+openapi: 'PUT /api/comunidades/{id}'
+---
+
+## Update Community
+
+<RequestExample>
+```bash cURL - Full Update
+curl -X PUT https://api.auditoriapp.com/api/comunidades/1/ \
+  -H "Authorization: Bearer YOUR_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "nombre": "Comunidad Actualizada",
+    "activa": false,
+    "usuario": 5
+  }'
+```
+
+```bash cURL - Partial Update
+curl -X PATCH https://api.auditoriapp.com/api/comunidades/1/ \
+  -H "Authorization: Bearer YOUR_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "activa": false
+  }'
+```
+
+```python Python
+import requests
+
+# Full update (PUT)
+data = {
+    "nombre": "Comunidad Actualizada",
+    "activa": False,
+    "usuario": 5
+}
+
+response = requests.put(
+    "https://api.auditoriapp.com/api/comunidades/1/",
+    headers={
+        "Authorization": "Bearer YOUR_TOKEN",
+        "Content-Type": "application/json"
+    },
+    json=data
+)
+
+# Partial update (PATCH)
+partial_data = {"activa": False}
+response = requests.patch(
+    "https://api.auditoriapp.com/api/comunidades/1/",
+    headers={
+        "Authorization": "Bearer YOUR_TOKEN",
+        "Content-Type": "application/json"
+    },
+    json=partial_data
+)
+```
+</RequestExample>
+
+<ResponseExample>
+```json 200 Success
+{
+  "id": 1,
+  "nombre": "Comunidad Actualizada",
+  "activa": false,
+  "creada_en": "2024-01-15T10:30:00Z",
+  "usuario": 5
+}
+```
+
+```json 404 Not Found
+{
+  "detail": "Not found."
+}
+```
+</ResponseExample>
+
+### Endpoint
+
+```
+PUT /api/comunidades/{id}/
+PATCH /api/comunidades/{id}/
+```
+
+Updates an existing community. Use `PUT` for full updates (all fields required) or `PATCH` for partial updates (only modified fields).
+
+### Path Parameters
+
+<ParamField path="id" type="integer" required>
+  The ID of the community to update
+</ParamField>
+
+### Request Body
+
+<ParamField body="nombre" type="string" required="PUT only">
+  Name of the community (max 255 characters)
+</ParamField>
+
+<ParamField body="activa" type="boolean">
+  Whether the community is active
+</ParamField>
+
+<ParamField body="usuario" type="integer" optional>
+  ID of the user to associate with this community
+</ParamField>
+
+## Delete Community
+
+<RequestExample>
+```bash cURL
+curl -X DELETE https://api.auditoriapp.com/api/comunidades/1/ \
+  -H "Authorization: Bearer YOUR_TOKEN"
+```
+
+```python Python
+import requests
+
+response = requests.delete(
+    "https://api.auditoriapp.com/api/comunidades/1/",
+    headers={"Authorization": "Bearer YOUR_TOKEN"}
+)
+print(response.status_code)  # 204 on success
+```
+</RequestExample>
+
+### Endpoint
+
+```
+DELETE /api/comunidades/{id}/
+```
+
+Deletes a community from the system.
+
+### Path Parameters
+
+<ParamField path="id" type="integer" required>
+  The ID of the community to delete
+</ParamField>
+
+### Response
+
+Returns `204 No Content` on successful deletion.
+
+<Warning>
+  Deleting a community will cascade delete associated projects, councils (consejos), and members (socios). This action cannot be undone.
+</Warning>
