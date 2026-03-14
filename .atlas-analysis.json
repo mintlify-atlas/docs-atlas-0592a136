@@ -1,0 +1,153 @@
+{
+  "projectType": "saas",
+  "projectName": "Auditoriapp",
+  "projectDescription": "Multi-tenant SaaS platform for fund auditing, traceability, and transparent management for multiple beneficiary entities.",
+  "theme": "linden",
+  "primaryColor": "#94cb04",
+  "lightColor": "#545454",
+  "darkColor": null,
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "quickstart",
+              "installation"
+            ]
+          },
+          {
+            "group": "Core Concepts",
+            "pages": [
+              "concepts/multi-tenancy",
+              "concepts/authentication",
+              "concepts/roles-permissions",
+              "concepts/workflow"
+            ]
+          },
+          {
+            "group": "Features",
+            "pages": [
+              "features/dashboard",
+              "features/communities",
+              "features/periods",
+              "features/projects",
+              "features/renditions",
+              "features/documents",
+              "features/beneficiaries",
+              "features/reports"
+            ]
+          },
+          {
+            "group": "User Guides",
+            "pages": [
+              "guides/community-admin",
+              "guides/auditor",
+              "guides/project-lifecycle",
+              "guides/financial-tracking"
+            ]
+          },
+          {
+            "group": "Deployment",
+            "pages": [
+              "deployment/overview",
+              "deployment/environment-variables",
+              "deployment/database-setup",
+              "deployment/production"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "API Reference",
+        "groups": [
+          {
+            "group": "Authentication",
+            "pages": [
+              "api/auth/login",
+              "api/auth/refresh",
+              "api/auth/users"
+            ]
+          },
+          {
+            "group": "Communities",
+            "pages": [
+              "api/communities/list",
+              "api/communities/create",
+              "api/communities/manage"
+            ]
+          },
+          {
+            "group": "Projects",
+            "pages": [
+              "api/projects/list",
+              "api/projects/create",
+              "api/projects/manage",
+              "api/projects/workflow"
+            ]
+          },
+          {
+            "group": "Financial",
+            "pages": [
+              "api/financial/periods",
+              "api/financial/renditions",
+              "api/financial/budgets"
+            ]
+          },
+          {
+            "group": "Dashboard",
+            "pages": [
+              "api/dashboard/kpis",
+              "api/dashboard/reports"
+            ]
+          },
+          {
+            "group": "Resources",
+            "pages": [
+              "api/resources/documents",
+              "api/resources/beneficiaries",
+              "api/resources/auditors"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Multi-tenant architecture with logical data isolation",
+    "Role-based access control (RBAC) with community admin, auditor, and user roles",
+    "Complete project lifecycle management from proposal to closure",
+    "Financial traceability from budget allocation to expense justification",
+    "Real-time KPI dashboards with interactive charts",
+    "Document management system for evidence and approvals",
+    "Period-based budget management with automatic tracking",
+    "Audit workflow with approval, observation, and rejection states",
+    "JWT authentication with refresh tokens",
+    "Beneficiary and stakeholder management"
+  ],
+  "publicApiSurface": [
+    "POST /api/token/ - Obtain JWT access and refresh tokens",
+    "POST /api/token/refresh/ - Refresh access token",
+    "GET /api/dashboard/ - Get KPIs and statistics",
+    "GET /api/comunidades/ - List communities (filtered by user)",
+    "POST /api/comunidades/ - Create new community",
+    "GET /api/periodos/ - List funding periods",
+    "POST /api/periodos/ - Create funding period",
+    "GET /api/proyectos/ - List projects",
+    "POST /api/proyectos/ - Create project",
+    "PATCH /api/proyectos/{id}/ - Update project",
+    "GET /api/rendiciones/ - List renditions",
+    "POST /api/rendiciones/ - Create rendition",
+    "PATCH /api/rendiciones/{id}/ - Update rendition status",
+    "GET /api/beneficiarios/ - List beneficiaries",
+    "POST /api/beneficiarios/ - Create beneficiary",
+    "GET /api/documentos/ - List documents",
+    "POST /api/documentos/ - Upload document",
+    "GET /api/auditores/ - List auditors",
+    "GET /api/reportes/ - Generate reports",
+    "GET /api/auth/users/ - List users (admin only)"
+  ]
+}
